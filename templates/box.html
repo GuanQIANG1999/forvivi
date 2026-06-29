@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Vivi 的小盒子 · For Vivi{% endblock %}
+
+{% block content %}
+<section class="page-hero box-hero">
+  <p class="eyebrow">Secret Box</p>
+  <h1>Vivi 的小盒子</h1>
+  <p>打开一点夸夸、治愈、奖励和合理摆烂许可。</p>
+</section>
+
+<section class="box-grid">
+  <article class="glass-card box-card" data-random-card data-pool='{{ praise_sentences|tojson }}'>
+    <span>今日夸夸</span>
+    <p data-random-output>{{ daily_box.praise }}</p>
+    <button class="icon-button" type="button" data-random-button>换一句</button>
+  </article>
+  <article class="glass-card box-card" data-random-card data-pool='{{ mini_tasks|tojson }}'>
+    <span>今日小任务</span>
+    <p data-random-output>{{ daily_box.task }}</p>
+    <button class="icon-button" type="button" data-random-button>换一个</button>
+  </article>
+  <article class="glass-card box-card" data-random-card data-pool='{{ healing_sentences|tojson }}'>
+    <span>今日治愈句子</span>
+    <p data-random-output>{{ daily_box.healing }}</p>
+    <button class="icon-button" type="button" data-random-button>再听一句</button>
+  </article>
+  <article class="glass-card box-card reward-card" data-random-card data-pool='{{ rewards|tojson }}'>
+    <span>今日小奖励</span>
+    <p data-random-output>{{ daily_box.reward }}</p>
+    <button class="icon-button" type="button" data-random-button>抽奖励</button>
+  </article>
+  <article class="glass-card box-card heart-card">
+    <span>心动按钮</span>
+    <p data-heart-output>点一下，看看今天的小心动。</p>
+    <button class="heart-button" type="button" data-heart-button data-messages='{{ heart_messages|tojson }}'>♡</button>
+    <small data-heart-secret>好啦，被你发现了：这个网站每天都在偷偷偏向 Vivi。</small>
+  </article>
+  <article class="certificate-card">
+    <span>摆烂许可证</span>
+    <h2>兹证明</h2>
+    <p>Vivi 今日可以合理摆烂 <strong>{{ daily_box.certificate }}</strong>。</p>
+    <small>签发单位：可乐与 For Vivi 温柔事务所</small>
+  </article>
+</section>
+{% endblock %}

@@ -1,0 +1,10 @@
+# For Vivi Agent Notes
+
+- Keep the UI mobile-first, warm, polished, and emotionally gentle.
+- Preserve the Chinese romantic/cute tone; small English labels like "For Vivi" are okay.
+- Do not add image upload, file upload, or heavy frontend frameworks.
+- Keep dependencies minimal: Flask, SQLite, Jinja2, vanilla JS, CSS.
+- Escape and validate user-generated text. Text and emoji only.
+- Run `python -m py_compile app.py content.py` after code changes.
+- Smoke-test important routes when possible.
+- Update `README.md` whenever deployment behavior, environment variables, or admin behavior changes.

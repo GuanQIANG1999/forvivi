@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}可乐小窝 · For Vivi{% endblock %}
+
+{% block content %}
+<section class="page-hero cola-hero">
+  <p class="eyebrow">Cola Corner</p>
+  <h1>可乐小窝</h1>
+  <p>{{ daily_message }}</p>
+</section>
+
+<section class="cola-stage">
+  <div class="css-cat" aria-label="可乐的猫猫插画">
+    <div class="cat-ear left"></div>
+    <div class="cat-ear right"></div>
+    <div class="cat-face">
+      <span class="eye left"></span>
+      <span class="eye right"></span>
+      <span class="nose"></span>
+      <span class="mouth"></span>
+    </div>
+    <div class="cat-tail"></div>
+  </div>
+  <article class="glass-card cola-status-card">
+    <span>可乐状态</span>
+    <strong>{{ status }}</strong>
+  </article>
+</section>
+
+<section class="stats-row">
+  <article class="memory-item"><strong>{{ counts.today_pet }}</strong><span>今天摸摸</span></article>
+  <article class="memory-item"><strong>{{ counts.total_feed }}</strong><span>小鱼干</span></article>
+  <article class="memory-item"><strong>{{ counts.guard_value }}</strong><span>守护值</span></article>
+</section>
+
+{% if latest_response %}
+<section class="glass-card cola-response {% if latest_response.rarity == 'rare' %}rare-response{% endif %}">
+  <span>{{ latest_response.emoji }} {{ latest_response.action }}</span>
+  <p>{{ latest_response.text }}</p>
+</section>
+{% endif %}
+
+<section class="cola-actions">
+  {% for key, action in actions.items() %}
+    <form method="post">
+      <input type="hidden" name="action" value="{{ key }}">
+      <button class="action-button" type="submit">
+        <span>{{ action.emoji }}</span>
+        {{ action.label }}
+      </button>
+    </form>
+  {% endfor %}
+</section>
+
+<section class="history-section">
+  <div class="section-heading">
+    <p class="eyebrow">Paw Logs</p>
+    <h2>最近互动</h2>
+  </div>
+  {% if recent_events %}
+    <div class="compact-list">
+      {% for event in recent_events %}
+        <article class="glass-card compact-row {% if event['rarity'] == 'rare' %}rare-response{% endif %}">
+          <span>{{ actions[event["action"]].emoji if event["action"] in actions else "🐾" }}</span>
+          <div>
+            <strong>{{ actions[event["action"]].label if event["action"] in actions else event["action"] }}</strong>
+            <small>{{ event["created_at"]|friendly_datetime }}</small>
+            <p>{{ event["response"] }}</p>
+          </div>
+        </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="empty-state">可乐正在等 Vivi 第一次摸摸。</div>
+  {% endif %}
+</section>
+{% endblock %}

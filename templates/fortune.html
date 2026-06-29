@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}今日抽签 · For Vivi{% endblock %}
+
+{% block content %}
+<section class="page-hero fortune-hero">
+  <p class="eyebrow">Lucky Card</p>
+  <h1>今日抽签</h1>
+  <p>让好运、可乐和宇宙一起偷偷偏心 Vivi。</p>
+</section>
+
+<form class="draw-form" method="post" data-fortune-form>
+  <button class="primary-button draw-button" type="submit" data-draw-button>
+    {% if card %}再抽一次{% else %}抽一张今日好运{% endif %}
+  </button>
+</form>
+
+{% if card %}
+<section class="fortune-card {{ rarity_meta[card.rarity].class }} {% if drawn %}is-revealed{% endif %}">
+  <div class="fortune-top">
+    <span>{{ rarity_meta[card.rarity].label }}</span>
+    <small>{{ card.category }}</small>
+  </div>
+  <h2>{{ card.title }}</h2>
+  <p class="fortune-main">{{ card.main }}</p>
+  <div class="fortune-details">
+    <div><span>幸运色</span><strong>{{ card.lucky_color }}</strong></div>
+    <div><span>幸运数字</span><strong>{{ card.lucky_number }}</strong></div>
+    <div><span>幸运小食</span><strong>{{ card.lucky_snack }}</strong></div>
+    <div><span>今日小任务</span><strong>{{ card.mini_task }}</strong></div>
+  </div>
+  <p class="cola-comment">{{ card.cola_comment }}</p>
+  <footer>{{ card.closing }}</footer>
+</section>
+{% else %}
+<section class="glass-card empty-fortune">
+  <div class="big-symbol">✦</div>
+  <h2>今天的好运还没被抽出来</h2>
+  <p>点一下按钮，可乐会帮 Vivi 把签叼过来。</p>
+</section>
+{% endif %}
+
+<section class="history-section">
+  <div class="section-heading">
+    <p class="eyebrow">History</p>
+    <h2>最近 5 张签</h2>
+  </div>
+  {% if history %}
+    <div class="history-grid">
+      {% for item in history %}
+        <article class="history-card glass-card">
+          <span>{{ rarity_meta[item.rarity].label }}</span>
+          <strong>{{ item.title }}</strong>
+          <small>{{ item.created_at|friendly_datetime }}</small>
+        </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="empty-state">抽到的第一张签会出现在这里。</div>
+  {% endif %}
+</section>
+{% endblock %}

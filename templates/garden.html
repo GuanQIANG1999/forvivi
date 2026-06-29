@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}心情花园 · For Vivi{% endblock %}
+
+{% block content %}
+<section class="page-hero garden-hero">
+  <p class="eyebrow">Message Garden</p>
+  <h1>心情花园</h1>
+  <p>碎碎念、小开心和秘密小纸条，都可以在这里开花。</p>
+</section>
+
+<form class="glass-card form-card garden-form" method="post">
+  <fieldset>
+    <legend>选择一朵花</legend>
+    <div class="tag-picker">
+      {% for key, tag in tags.items() %}
+        <label class="{{ tag.class }}">
+          <input type="radio" name="tag" value="{{ key }}" data-placeholder="{{ tag.placeholder }}" required>
+          <span>{{ tag.emoji }}</span>
+          {{ tag.label }}
+        </label>
+      {% endfor %}
+    </div>
+  </fieldset>
+  <label class="field-label">
+    小纸条
+    <textarea name="content" maxlength="280" rows="4" placeholder="今天想把什么放进花园？"></textarea>
+    <small data-count-for="content">0/280</small>
+  </label>
+  <button class="primary-button" type="submit">种进花园</button>
+</form>
+
+<section class="garden-tools">
+  <div class="filter-scroll">
+    <a class="{% if selected_tag == 'all' %}is-active{% endif %}" href="{{ url_for('garden') }}">全部</a>
+    {% for key, tag in tags.items() %}
+      <a class="{% if selected_tag == key %}is-active{% endif %}" href="{{ url_for('garden', tag=key) }}">{{ tag.emoji }} {{ tag.label }}</a>
+    {% endfor %}
+  </div>
+  <a class="secondary-button" href="{{ url_for('garden', bottle=1, tag=selected_tag) }}">捡一个小瓶子</a>
+</section>
+
+{% if bottle_message %}
+  <section class="glass-card bottle-card">
+    <span>漂流小瓶子</span>
+    <p>{{ bottle_message["content"] }}</p>
+    <small>{{ bottle_message["created_at"]|friendly_datetime }}</small>
+  </section>
+{% elif request.args.get("bottle") == "1" %}
+  <section class="glass-card bottle-card">
+    <span>漂流小瓶子</span>
+    <p>花园还没有纸条，小瓶子先装一点温柔等 Vivi。</p>
+  </section>
+{% endif %}
+
+<section class="garden-board">
+  {% if messages %}
+    {% for message in messages %}
+      {% set tag = tags[message["tag"]] if message["tag"] in tags else tags["daily"] %}
+      <article class="flower-note glass-card {{ tag.class }} {% if message['tag'] == 'future' %}future-note{% endif %}">
+        <span>{{ tag.emoji }} {{ tag.label }}</span>
+        <p>{{ message["content"] }}</p>
+        <small>{{ message["created_at"]|friendly_datetime }}</small>
+      </article>
+    {% endfor %}
+  {% else %}
+    <div class="empty-state">花园正在等第一张小纸条。</div>
+  {% endif %}
+</section>
+{% endblock %}

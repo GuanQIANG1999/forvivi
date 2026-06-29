@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% block title %}小后台 · For Vivi{% endblock %}
+
+{% block content %}
+{% if mode == "login" %}
+<section class="page-hero compact-hero">
+  <p class="eyebrow">Admin</p>
+  <h1>小后台</h1>
+  <p>这里负责安静地保存 Vivi 的日常宇宙。</p>
+</section>
+
+<form class="glass-card form-card admin-login" method="post">
+  {% if fallback_enabled %}
+    <div class="soft-warning">本地开发密码：forvivi-local-admin。上线后请设置 ADMIN_PASSWORD。</div>
+  {% endif %}
+  <label class="field-label">
+    后台密码
+    <input type="password" name="password" required autocomplete="current-password">
+  </label>
+  <button class="primary-button" type="submit">进入小后台</button>
+</form>
+{% else %}
+<section class="page-hero compact-hero">
+  <p class="eyebrow">Admin</p>
+  <h1>小后台</h1>
+  <p>记录、导出和整理这个小宇宙。</p>
+</section>
+
+<section class="admin-actions">
+  <a class="secondary-button" href="{{ url_for('admin_export') }}">导出 JSON</a>
+  <form method="post" action="{{ url_for('admin_logout') }}">
+    <button class="secondary-button" type="submit">退出</button>
+  </form>
+</section>
+
+<section class="stats-row">
+  <article class="memory-item"><strong>{{ stats.total_checkins }}</strong><span>打卡</span></article>
+  <article class="memory-item"><strong>{{ stats.total_messages }}</strong><span>纸条</span></article>
+  <article class="memory-item"><strong>{{ stats.total_cola }}</strong><span>互动</span></article>
+  <article class="memory-item"><strong>{{ stats.streak }}</strong><span>连续天数</span></article>
+</section>
+
+<section class="glass-card admin-summary">
+  <p>最常见心情：{{ stats.most_common_mood }}</p>
+  <p>平均能量：{{ stats.average_energy or "还没有" }}</p>
+  <p>最常用花园分类：{{ stats.most_used_category }}</p>
+</section>
+
+<section class="admin-grid">
+  <div class="admin-panel">
+    <h2>最近打卡</h2>
+    {% for item in checkins %}
+      <article class="admin-row glass-card">
+        <div>
+          <strong>{{ item["mood_label"] }} · {{ "♥" * item["energy"] }}</strong>
+          <small>{{ item["created_at"]|friendly_datetime }}</small>
+          <p>{{ item["note"] or item["reply"] }}</p>
+        </div>
+        <form method="post" action="{{ url_for('delete_checkin', item_id=item['id']) }}">
+          <button class="delete-button" type="submit">删除</button>
+        </form>
+      </article>
+    {% else %}
+      <div class="empty-state">暂无打卡。</div>
+    {% endfor %}
+  </div>
+
+  <div class="admin-panel">
+    <h2>花园纸条</h2>
+    {% for item in messages %}
+      {% set tag = tags[item["tag"]] if item["tag"] in tags else tags["daily"] %}
+      <article class="admin-row glass-card">
+        <div>
+          <strong>{{ tag.emoji }} {{ tag.label }}</strong>
+          <small>{{ item["created_at"]|friendly_datetime }}</small>
+          <p>{{ item["content"] }}</p>
+        </div>
+        <form method="post" action="{{ url_for('delete_message', item_id=item['id']) }}">
+          <button class="delete-button" type="submit">删除</button>
+        </form>
+      </article>
+    {% else %}
+      <div class="empty-state">暂无纸条。</div>
+    {% endfor %}
+  </div>
+
+  <div class="admin-panel">
+    <h2>抽签记录</h2>
+    {% for item in fortunes %}
+      <article class="admin-row glass-card">
+        <div>
+          <strong>{{ item["title"] }} · {{ item["rarity"] }}</strong>
+          <small>{{ item["created_at"]|friendly_datetime }}</small>
+          <p>{{ item["main_sentence"] }}</p>
+        </div>
+        <form method="post" action="{{ url_for('delete_fortune', item_id=item['id']) }}">
+          <button class="delete-button" type="submit">删除</button>
+        </form>
+      </article>
+    {% else %}
+      <div class="empty-state">暂无抽签。</div>
+    {% endfor %}
+  </div>
+
+  <div class="admin-panel">
+    <h2>可乐互动</h2>
+    {% for item in cola_events %}
+      <article class="admin-row glass-card {% if item['rarity'] == 'rare' %}rare-response{% endif %}">
+        <div>
+          <strong>{{ cola_actions[item["action"]].label if item["action"] in cola_actions else item["action"] }}</strong>
+          <small>{{ item["created_at"]|friendly_datetime }}</small>
+          <p>{{ item["response"] }}</p>
+        </div>
+        <form method="post" action="{{ url_for('delete_cola', item_id=item['id']) }}">
+          <button class="delete-button" type="submit">删除</button>
+        </form>
+      </article>
+    {% else %}
+      <div class="empty-state">暂无互动。</div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+{% endblock %}

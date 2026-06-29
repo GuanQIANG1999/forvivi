@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}今日打卡 · For Vivi{% endblock %}
+
+{% block content %}
+<section class="page-hero compact-hero">
+  <p class="eyebrow">Mood Check</p>
+  <h1>今日打卡</h1>
+  <p>把今天的心情放下来一点，这里会替 Vivi 轻轻收好。</p>
+</section>
+
+<section class="stats-row">
+  <article class="memory-item">
+    <strong>{{ stats.streak }}</strong>
+    <span>连续打卡</span>
+  </article>
+  <article class="memory-item">
+    <strong>{{ stats.total_checkins }}</strong>
+    <span>总心情</span>
+  </article>
+  <article class="memory-item">
+    <strong>{{ stats.average_energy or "—" }}</strong>
+    <span>平均能量</span>
+  </article>
+</section>
+
+{% if today_latest %}
+<section class="glass-card reply-card">
+  <span class="reply-badge">今天已收到</span>
+  <h2>{{ today_latest["mood_label"] }} · {{ "♥" * today_latest["energy"] }}</h2>
+  <p>{{ today_latest["reply"] }}</p>
+  <small>{{ today_latest["mini_action"] }}</small>
+</section>
+{% endif %}
+
+<form class="glass-card form-card" method="post">
+  <fieldset>
+    <legend>Vivi 今天是什么心情？</legend>
+    <div class="mood-grid">
+      {% for key, mood in moods.items() %}
+        <label class="mood-option {{ mood.theme }}" style="--mood-color: {{ mood.color }}">
+          <input type="radio" name="mood" value="{{ key }}" required>
+          <span class="mood-emoji">{{ mood.emoji }}</span>
+          <span>{{ mood.label }}</span>
+        </label>
+      {% endfor %}
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>今天的能量</legend>
+    <div class="energy-picker" role="radiogroup" aria-label="能量等级">
+      {% for level in range(1, 6) %}
+        <label>
+          <input type="radio" name="energy" value="{{ level }}" {% if level == 3 %}checked{% endif %}>
+          <span>{{ "♥" * level }}</span>
+        </label>
+      {% endfor %}
+    </div>
+  </fieldset>
+
+  <label class="field-label">
+    心情小记
+    <textarea name="note" maxlength="300" rows="4" placeholder="今天想留下什么？文字和 emoji 都可以。"></textarea>
+    <small data-count-for="note">0/300</small>
+  </label>
+
+  <label class="field-label">
+    今天想对自己说一句
+    <input name="promise" maxlength="120" placeholder="例如：我今天已经很努力啦。">
+    <small data-count-for="promise">0/120</small>
+  </label>
+
+  <button class="primary-button" type="submit">存好今天的心情</button>
+</form>
+
+<section class="timeline-section">
+  <div class="section-heading">
+    <p class="eyebrow">Recent</p>
+    <h2>最近 7 次心情</h2>
+  </div>
+  {% if recent_checkins %}
+    <div class="mood-timeline">
+      {% for item in recent_checkins %}
+        <article class="timeline-item">
+          <div class="timeline-dot">{{ moods[item["mood"]].emoji if item["mood"] in moods else "♡" }}</div>
+          <div class="timeline-body glass-card">
+            <span>{{ item["created_at"]|friendly_datetime }}</span>
+            <h3>{{ item["mood_label"] }} · {{ "♥" * item["energy"] }}</h3>
+            {% if item["note"] %}<p>{{ item["note"] }}</p>{% endif %}
+            {% if item["promise"] %}<small>给自己的话：{{ item["promise"] }}</small>{% endif %}
+          </div>
+        </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="empty-state">第一份心情还在等 Vivi 写下。</div>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% block title %}For Vivi · Daily Magic{% endblock %}
+
+{% block content %}
+<section class="hero-section">
+  <div class="hero-copy">
+    <p class="eyebrow">Daily Magic</p>
+    <h1 class="hero-title" id="secret-title">For Vivi</h1>
+    <p class="hero-subtitle">今天也有一点点想你</p>
+    <div class="hero-greeting">{{ profile.greeting }}</div>
+  </div>
+  <div class="hero-visual" aria-hidden="true">
+    <div class="moon-orbit">
+      <span class="heart-dot dot-a">♡</span>
+      <span class="heart-dot dot-b">✦</span>
+      <span class="heart-dot dot-c">🐾</span>
+      <div class="soft-moon">V</div>
+    </div>
+  </div>
+</section>
+
+<section class="daily-dashboard">
+  <div class="section-heading">
+    <p class="eyebrow">Today</p>
+    <h2>{{ profile.date|friendly_date }}</h2>
+  </div>
+
+  <article class="glass-card daily-profile-card">
+    <div class="profile-topline">
+      <span>今日关键词</span>
+      <strong>{{ profile.keyword }}</strong>
+    </div>
+    <div class="warmth-meter" aria-label="今日温柔值 {{ profile.warmth }}">
+      <div style="width: {{ profile.warmth }}%"></div>
+    </div>
+    <p class="warmth-copy">今日温柔值 {{ profile.warmth }}/100</p>
+  </article>
+
+  <div class="daily-grid">
+    <article class="glass-card mini-stat">
+      <span>幸运色</span>
+      <strong>{{ profile.lucky_color }}</strong>
+    </article>
+    <article class="glass-card mini-stat">
+      <span>幸运小食</span>
+      <strong>{{ profile.lucky_snack }}</strong>
+    </article>
+    <article class="glass-card mini-stat">
+      <span>小任务</span>
+      <strong>{{ profile.mini_task }}</strong>
+    </article>
+    <article class="glass-card mini-stat">
+      <span>可乐喵语</span>
+      <strong>{{ profile.cola_message }}</strong>
+    </article>
+  </div>
+</section>
+
+<section class="memory-strip">
+  <article class="memory-item">
+    <strong>{{ stats.total_checkins }}</strong>
+    <span>份 Vivi 的心情</span>
+  </article>
+  <article class="memory-item">
+    <strong>{{ stats.total_cola }}</strong>
+    <span>次可乐守护</span>
+  </article>
+  <article class="memory-item">
+    <strong>{{ stats.streak }}</strong>
+    <span>天连续打卡</span>
+  </article>
+</section>
+
+{% if latest_checkin or latest_fortune or future_letter %}
+<section class="today-whispers">
+  {% if latest_checkin %}
+    <article class="glass-card whisper-card">
+      <span>{{ latest_checkin["mood_label"] }} · {{ latest_checkin["created_at"]|friendly_datetime }}</span>
+      <p>{{ latest_checkin["reply"] or "今天的心情被好好收到了。" }}</p>
+    </article>
+  {% endif %}
+  {% if latest_fortune %}
+    <article class="glass-card whisper-card">
+      <span>{{ latest_fortune.category }} · {{ rarity_meta[latest_fortune.rarity].label }}</span>
+      <p>{{ latest_fortune.main }}</p>
+    </article>
+  {% endif %}
+  {% if future_letter %}
+    <article class="glass-card whisper-card future-glow">
+      <span>来自过去的 Vivi</span>
+      <p>{{ future_letter["content"] }}</p>
+    </article>
+  {% endif %}
+</section>
+{% endif %}
+
+<section class="quick-entry-grid">
+  {% for card in quick_cards %}
+    <a class="entry-card glass-card" href="{{ url_for(card.endpoint) }}">
+      <span class="entry-icon">{{ card.icon }}</span>
+      <strong>{{ card.title }}</strong>
+      <small>{{ card.text }}</small>
+    </a>
+  {% endfor %}
+</section>
+
+<div class="secret-message" id="secret-message">好啦，被你发现了：这个网站每天都在偷偷偏向 Vivi。</div>
+{% endblock %}
