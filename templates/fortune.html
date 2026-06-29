@@ -5,7 +5,7 @@
 <section class="page-hero fortune-hero">
   <p class="eyebrow">Lucky Card</p>
   <h1>今日抽签</h1>
-  <p>让好运、可乐和宇宙一起偷偷偏心 Vivi。</p>
+  <p>让好运、可乐、春日小路和宇宙一起偷偷偏心 Vivi。</p>
 </section>
 
 <form class="draw-form" method="post" data-fortune-form>
@@ -47,7 +47,7 @@
   {% if history %}
     <div class="history-grid">
       {% for item in history %}
-        <article class="history-card glass-card">
+        <article class="history-card glass-card {{ rarity_meta[item.rarity].class }}">
           <span>{{ rarity_meta[item.rarity].label }}</span>
           <strong>{{ item.title }}</strong>
           <small>{{ item.created_at|friendly_datetime }}</small>

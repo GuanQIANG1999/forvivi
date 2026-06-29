@@ -5,7 +5,7 @@
 <section class="page-hero garden-hero">
   <p class="eyebrow">Message Garden</p>
   <h1>心情花园</h1>
-  <p>碎碎念、小开心和秘密小纸条，都可以在这里开花。</p>
+  <p>碎碎念、小开心、户外小记和秘密小纸条，都可以在这里慢慢开花。</p>
 </section>
 
 <form class="glass-card form-card garden-form" method="post">
@@ -13,7 +13,7 @@
     <legend>选择一朵花</legend>
     <div class="tag-picker">
       {% for key, tag in tags.items() %}
-        <label class="{{ tag.class }}">
+        <label class="{{ tag.class }}" style="--mood-color: {{ tag.color }}">
           <input type="radio" name="tag" value="{{ key }}" data-placeholder="{{ tag.placeholder }}" required>
           <span>{{ tag.emoji }}</span>
           {{ tag.label }}
@@ -36,7 +36,7 @@
       <a class="{% if selected_tag == key %}is-active{% endif %}" href="{{ url_for('garden', tag=key) }}">{{ tag.emoji }} {{ tag.label }}</a>
     {% endfor %}
   </div>
-  <a class="secondary-button" href="{{ url_for('garden', bottle=1, tag=selected_tag) }}">捡一个小瓶子</a>
+  <a class="secondary-button bottle-button" href="{{ url_for('garden', bottle=1, tag=selected_tag) }}">捡一个小瓶子</a>
 </section>
 
 {% if bottle_message %}
@@ -56,7 +56,7 @@
   {% if messages %}
     {% for message in messages %}
       {% set tag = tags[message["tag"]] if message["tag"] in tags else tags["daily"] %}
-      <article class="flower-note glass-card {{ tag.class }} {% if message['tag'] == 'future' %}future-note{% endif %}">
+      <article class="flower-note glass-card {{ tag.class }} {% if message['tag'] == 'future' %}future-note{% endif %}" style="--mood-color: {{ tag.color }}">
         <span>{{ tag.emoji }} {{ tag.label }}</span>
         <p>{{ message["content"] }}</p>
         <small>{{ message["created_at"]|friendly_datetime }}</small>

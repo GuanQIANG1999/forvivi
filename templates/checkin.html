@@ -35,7 +35,7 @@
 <form class="glass-card form-card" method="post">
   <fieldset>
     <legend>Vivi 今天是什么心情？</legend>
-    <div class="mood-grid">
+    <div class="mood-grid rich-mood-grid">
       {% for key, mood in moods.items() %}
         <label class="mood-option {{ mood.theme }}" style="--mood-color: {{ mood.color }}">
           <input type="radio" name="mood" value="{{ key }}" required>

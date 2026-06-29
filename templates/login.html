@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}For Vivi · 私人小宇宙{% endblock %}
+
+{% block content %}
+<section class="login-stage">
+  <div class="login-sky" aria-hidden="true">
+    <span class="login-cloud cloud-a"></span>
+    <span class="login-cloud cloud-b"></span>
+    <span class="login-heart heart-a">♡</span>
+    <span class="login-heart heart-b">🐾</span>
+    <span class="login-heart heart-c">✦</span>
+  </div>
+
+  <article class="login-card glass-card">
+    <div class="gift-lid"></div>
+    <div class="gift-ribbon"></div>
+    <p class="eyebrow">Private Gift</p>
+    <h1>For Vivi</h1>
+    <p class="login-subtitle">这里是 Vivi 的专属小宇宙</p>
+
+    <form method="post" class="login-form">
+      <input type="hidden" name="next" value="{{ next_url }}">
+      <label class="field-label">
+        小宇宙名字
+        <input type="text" name="username" autocomplete="username" required placeholder="vivichen">
+      </label>
+      <label class="field-label">
+        开盒暗号
+        <input type="password" name="password" autocomplete="current-password" required placeholder="轻轻输入暗号">
+      </label>
+      <button class="primary-button" type="submit">打开 Vivi 的小宇宙</button>
+    </form>
+
+    <p class="login-note">可乐正在门口踩着小爪印，确认只有 Vivi 可以进来。</p>
+  </article>
+</section>
+{% endblock %}

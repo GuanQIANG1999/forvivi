@@ -1,4 +1,5 @@
 import json
+import hmac
 import os
 import random
 import re
@@ -21,6 +22,7 @@ from flask import (
 
 from content import (
     BOX_HEART_MESSAGES,
+    BOX_CERTIFICATES,
     COLA_ACTIONS,
     COLA_DAILY_MESSAGES,
     COLA_STATUSES,
@@ -33,14 +35,24 @@ from content import (
     LUCKY_SNACKS,
     MINI_TASKS,
     MOODS,
+    CLOUD_OBSERVATIONS,
+    COLA_GUARDIAN_SPELLS,
+    GOOD_LUCK_STICKERS,
+    MILK_TEA_COUPONS,
+    OUTDOOR_ADVENTURES,
+    OUTDOOR_MOMENTS,
     PRAISE_SENTENCES,
     RARITY_META,
     REWARDS,
+    WALK_REASONS,
 )
 
 BASE_DIR = Path(__file__).resolve().parent
 CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 ADMIN_FALLBACK_PASSWORD = "forvivi-local-admin"
+VIVI_FALLBACK_USERNAME = "vivichen"
+VIVI_FALLBACK_PASSWORD = "vivi_guan"
+PROTECTED_ENDPOINTS = {"index", "checkin", "fortune", "cola", "garden", "box"}
 
 app = Flask(__name__, instance_relative_config=True)
 app.config.update(
@@ -121,6 +133,13 @@ def init_db():
             closing_line TEXT NOT NULL,
             created_at TEXT NOT NULL
         );
+
+        CREATE TABLE IF NOT EXISTS box_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            kind TEXT NOT NULL,
+            content TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
         """
     )
     _ensure_column(db, "checkins", "energy", "INTEGER NOT NULL DEFAULT 3")
@@ -169,9 +188,19 @@ def get_daily_profile(day=None):
     current_day = day or date.today()
     seed = get_daily_seed(current_day)
     warmth = 55 + (seed % 46)
+    hour = datetime.now().hour
+    if 5 <= hour < 11:
+        ambience = "morning"
+    elif 11 <= hour < 17:
+        ambience = "day"
+    elif 17 <= hour < 23:
+        ambience = "evening"
+    else:
+        ambience = "night"
     return {
         "date": current_day,
         "seed": seed,
+        "ambience": ambience,
         "greeting": get_time_greeting(),
         "keyword": random_choice_by_seed(DAILY_KEYWORDS, seed, 1),
         "lucky_color": random_choice_by_seed(LUCKY_COLORS, seed, 2),
@@ -180,6 +209,9 @@ def get_daily_profile(day=None):
         "mini_task": random_choice_by_seed(MINI_TASKS, seed, 5),
         "cola_message": random_choice_by_seed(COLA_DAILY_MESSAGES, seed, 6),
         "cola_status": random_choice_by_seed(COLA_STATUSES, seed, 7),
+        "outdoor_moment": random_choice_by_seed(OUTDOOR_MOMENTS, seed, 8),
+        "sunlight": 45 + ((seed * 3) % 56),
+        "breeze": random_choice_by_seed(["向花园吹", "向湖边吹", "向 Vivi 吹", "向可乐小窝吹", "向月亮吹"], seed, 9),
         "warmth": warmth,
     }
 
@@ -268,11 +300,20 @@ def pick_mood_reply(mood_key):
     return reply
 
 
+def pick_mood_action(mood_key):
+    mood = MOODS[mood_key]
+    actions = mood.get("mini_actions") or [mood["mini_action"]]
+    seed = get_daily_seed() + random.randint(0, 999)
+    return random_choice_by_seed(actions, seed, 5)
+
+
 def weighted_fortune_choice():
     weights = []
     for card in FORTUNE_CARDS:
-        if card["id"] == "hidden-vivi-universe":
+        if card["rarity"] == "HIDDEN":
             weights.append(1)
+        elif card["rarity"] == "UR":
+            weights.append(2)
         elif card["rarity"] == "SSR":
             weights.append(4)
         elif card["rarity"] == "SR":
@@ -348,6 +389,26 @@ def get_admin_password():
     return ADMIN_FALLBACK_PASSWORD
 
 
+def get_vivi_credentials():
+    return (
+        os.environ.get("VIVI_USERNAME", VIVI_FALLBACK_USERNAME),
+        os.environ.get("VIVI_PASSWORD", VIVI_FALLBACK_PASSWORD),
+    )
+
+
+def safe_next_url(value):
+    if value and value.startswith("/") and not value.startswith("//"):
+        return value
+    return url_for("index")
+
+
+@app.before_request
+def require_vivi_login():
+    if request.endpoint in PROTECTED_ENDPOINTS and not session.get("vivi_logged_in"):
+        return redirect(url_for("login", next=request.full_path.rstrip("?")))
+    return None
+
+
 def require_admin(view):
     @wraps(view)
     def wrapped(*args, **kwargs):
@@ -366,6 +427,10 @@ def rows_as_dicts(rows):
 def get_cola_counts(db=None):
     db = db or get_db()
     start, end = today_range()
+    today_total = db.execute(
+        "SELECT COUNT(*) AS c FROM cola_events WHERE created_at >= ? AND created_at < ?",
+        (start, end),
+    ).fetchone()["c"]
     today_pet = db.execute(
         "SELECT COUNT(*) AS c FROM cola_events "
         "WHERE action = 'pet' AND created_at >= ? AND created_at < ?",
@@ -378,11 +443,43 @@ def get_cola_counts(db=None):
         "SELECT COUNT(*) AS c FROM cola_events WHERE action = 'guard'"
     ).fetchone()["c"]
     all_events = db.execute("SELECT COUNT(*) AS c FROM cola_events").fetchone()["c"]
+    today_signal = db.execute(
+        "SELECT COUNT(*) AS c FROM cola_events "
+        "WHERE action = 'signal' AND created_at >= ? AND created_at < ?",
+        (start, end),
+    ).fetchone()["c"]
+    rare_count = db.execute(
+        "SELECT COUNT(*) AS c FROM cola_events WHERE rarity IN ('rare', 'super_rare')"
+    ).fetchone()["c"]
     return {
+        "today_total": today_total,
         "today_pet": today_pet,
+        "total_interactions": all_events,
         "total_feed": total_feed,
         "guard_value": guard_events * 3 + all_events,
+        "today_signal": today_signal,
+        "rare_count": rare_count,
     }
+
+
+def remember_box_event(db, kind, content):
+    if not content:
+        return
+    start, end = today_range()
+    exists = db.execute(
+        """
+        SELECT id FROM box_events
+        WHERE kind = ? AND content = ? AND created_at >= ? AND created_at < ?
+        LIMIT 1
+        """,
+        (kind, content, start, end),
+    ).fetchone()
+    if exists:
+        return
+    db.execute(
+        "INSERT INTO box_events (kind, content, created_at) VALUES (?, ?, ?)",
+        (kind, content, now_iso()),
+    )
 
 
 @app.context_processor
@@ -398,6 +495,7 @@ def inject_globals():
     return {
         "nav_items": nav_items,
         "admin_logged_in": session.get("admin_logged_in", False),
+        "vivi_logged_in": session.get("vivi_logged_in", False),
         "rarity_meta": RARITY_META,
         "current_year": datetime.now().year,
     }
@@ -419,6 +517,34 @@ def friendly_date(value):
     if isinstance(value, date):
         return value.strftime("%Y年%m月%d日")
     return value
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    if session.get("vivi_logged_in"):
+        return redirect(url_for("index"))
+
+    next_url = safe_next_url(request.values.get("next"))
+    if request.method == "POST":
+        expected_username, expected_password = get_vivi_credentials()
+        username = request.form.get("username", "")
+        password = request.form.get("password", "")
+        if hmac.compare_digest(username, expected_username) and hmac.compare_digest(
+            password, expected_password
+        ):
+            session["vivi_logged_in"] = True
+            flash("欢迎回来，Vivi 的小宇宙已经打开。", "success")
+            return redirect(next_url)
+        flash("密码好像没有对上，再轻轻试一次。", "error")
+
+    return render_template("login.html", next_url=next_url)
+
+
+@app.route("/logout", methods=["GET", "POST"])
+def logout():
+    session.pop("vivi_logged_in", None)
+    flash("小宇宙已经轻轻合上。", "success")
+    return redirect(url_for("login"))
 
 
 @app.route("/")
@@ -507,6 +633,7 @@ def checkin():
 
         mood = MOODS[mood_key]
         reply = pick_mood_reply(mood_key)
+        mini_action = pick_mood_action(mood_key)
         db.execute(
             """
             INSERT INTO checkins (
@@ -520,7 +647,7 @@ def checkin():
                 energy,
                 promise,
                 reply,
-                mood["mini_action"],
+                mini_action,
                 now_iso(),
             ),
         )
@@ -674,16 +801,28 @@ def garden():
 
 @app.route("/box")
 def box():
+    db = get_db()
     profile = get_daily_profile()
     seed = profile["seed"]
-    certificate_durations = ["10分钟", "20分钟", "30分钟", "一首歌的时间", "今晚早点睡之前"]
     daily_box = {
         "praise": random_choice_by_seed(PRAISE_SENTENCES, seed, 1),
         "task": random_choice_by_seed(MINI_TASKS, seed, 2),
         "healing": random_choice_by_seed(HEALING_SENTENCES, seed, 3),
         "reward": random_choice_by_seed(REWARDS, seed, 4),
-        "certificate": random_choice_by_seed(certificate_durations, seed, 5),
+        "certificate": random_choice_by_seed(BOX_CERTIFICATES, seed, 5),
+        "outdoor": random_choice_by_seed(OUTDOOR_ADVENTURES, seed, 6),
+        "cloud": random_choice_by_seed(CLOUD_OBSERVATIONS, seed, 7),
+        "walk": random_choice_by_seed(WALK_REASONS, seed, 8),
+        "milktea": random_choice_by_seed(MILK_TEA_COUPONS, seed, 9),
+        "cola_spell": random_choice_by_seed(COLA_GUARDIAN_SPELLS, seed, 10),
+        "sticker": random_choice_by_seed(GOOD_LUCK_STICKERS, seed, 11),
     }
+    for kind in ("praise", "healing", "reward"):
+        remember_box_event(db, kind, daily_box[kind])
+    db.commit()
+    recent_box_events = db.execute(
+        "SELECT * FROM box_events ORDER BY created_at DESC LIMIT 9"
+    ).fetchall()
     return render_template(
         "box.html",
         daily_box=daily_box,
@@ -691,7 +830,14 @@ def box():
         healing_sentences=HEALING_SENTENCES,
         mini_tasks=MINI_TASKS,
         rewards=REWARDS,
+        outdoor_adventures=OUTDOOR_ADVENTURES,
+        cloud_observations=CLOUD_OBSERVATIONS,
+        walk_reasons=WALK_REASONS,
+        milk_tea_coupons=MILK_TEA_COUPONS,
+        cola_guardian_spells=COLA_GUARDIAN_SPELLS,
+        good_luck_stickers=GOOD_LUCK_STICKERS,
         heart_messages=BOX_HEART_MESSAGES,
+        recent_box_events=recent_box_events,
     )
 
 
@@ -808,6 +954,9 @@ def admin_export():
         ),
         "cola_events": rows_as_dicts(
             db.execute("SELECT * FROM cola_events ORDER BY created_at DESC").fetchall()
+        ),
+        "box_events": rows_as_dicts(
+            db.execute("SELECT * FROM box_events ORDER BY created_at DESC").fetchall()
         ),
     }
     return Response(

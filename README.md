@@ -4,13 +4,14 @@ For Vivi is a private, mobile-first romantic daily companion website for Vivi an
 
 ## Features
 
-- Daily Home Dashboard with date, time-based greeting, lucky color, snack, tiny task, Cola message, and 今日温柔值.
-- Daily check-in with rich moods, energy level, personal note, tiny promise, mood replies, streaks, and recent timeline.
-- Fortune system with 120+ built-in cards, rarity levels, lucky details, redraw animation, saved draws, and history.
-- Cola Corner with CSS cat illustration, five interaction types, counters, rare responses, and saved event history.
-- Message Garden with categories, floating note cards, filters, message bottle, and future letters.
-- Vivi 的小盒子 with praise, tiny tasks, healing sentences, rewards, heart-button secret, and 摆烂许可证.
-- Password-protected admin dashboard with stats, deletes, recent records, and JSON export.
+- Site-wide private login for the public gift pages.
+- Daily Home Dashboard with date, time-based greeting, lucky color, snack, tiny task, Cola message, outdoor moment, sunlight value, and 今日温柔值.
+- Daily check-in with 24 moods, energy level, personal note, tiny promise, fresh mood replies, mini-actions, streaks, and recent timeline.
+- Fortune system with 250+ built-in cards, rarity levels from N to UR/Hidden, lucky details, redraw animation, saved draws, and history.
+- Cola Corner with a cozy animated CSS cat scene, 10 interaction types, 30 responses per action, rare/super-rare replies, counters, and event history.
+- Message Garden with 16 categories, colored note cards, filters, message bottle, and future letters.
+- Vivi 的小盒子 with praise, tiny tasks, healing sentences, rewards, outdoor mini cards, heart-button secret, certificates, and recent collection.
+- Separate password-protected admin dashboard with stats, deletes, recent records, and JSON export.
 
 ## Local Setup
 
@@ -23,15 +24,38 @@ python app.py
 
 Open `http://127.0.0.1:5000`.
 
+## Public Login
+
+The public pages `/`, `/checkin`, `/fortune`, `/cola`, `/garden`, and `/box` redirect to `/login` until Vivi signs in.
+
+Local fallback credentials:
+
+```text
+username: vivichen
+password: vivi_guan
+```
+
+Set these environment variables in production instead of relying on fallbacks:
+
+```bash
+VIVI_USERNAME=vivichen
+VIVI_PASSWORD=replace-with-private-password
+```
+
+Never commit a real `.env` file. Use `.env.example` as the template.
+
 ## Environment Variables
 
 - `SECRET_KEY`: required for production sessions. Use a long random value.
-- `ADMIN_PASSWORD`: required for production admin login.
+- `VIVI_USERNAME`: username for the public gift login.
+- `VIVI_PASSWORD`: password for the public gift login.
+- `ADMIN_PASSWORD`: password for `/admin/login`.
 - `PORT`: used automatically by Render/Railway and respected by `python app.py`.
 - `APP_ENV=production`: optional explicit production marker.
 
 Local development fallback:
 
+- If `VIVI_USERNAME` / `VIVI_PASSWORD` are missing, the app uses `vivichen` / `vivi_guan`.
 - If no production-like environment is detected and `ADMIN_PASSWORD` is missing, admin login uses `forvivi-local-admin`.
 - In production-like environments, missing `ADMIN_PASSWORD` disables admin login.
 
@@ -44,20 +68,20 @@ python -m py_compile app.py content.py
 Optional route smoke test after starting the server:
 
 ```bash
-curl http://127.0.0.1:5000/
-curl http://127.0.0.1:5000/checkin
-curl http://127.0.0.1:5000/fortune
-curl http://127.0.0.1:5000/cola
-curl http://127.0.0.1:5000/garden
-curl http://127.0.0.1:5000/box
+curl -I http://127.0.0.1:5000/login
+curl -I http://127.0.0.1:5000/
+curl -I http://127.0.0.1:5000/checkin
+curl -I http://127.0.0.1:5000/fortune
+curl -I http://127.0.0.1:5000/cola
+curl -I http://127.0.0.1:5000/garden
+curl -I http://127.0.0.1:5000/box
 ```
 
 ## GitHub Setup
 
-GitHub CLI was not available in the creation environment. To create and push the private repository manually:
+If GitHub CLI is available:
 
 ```bash
-winget install --id GitHub.cli
 gh auth login
 gh repo create forvivi --private --source . --remote origin --push
 ```
@@ -90,6 +114,8 @@ gunicorn app:app
 
 ```bash
 SECRET_KEY=your-long-random-secret
+VIVI_USERNAME=vivichen
+VIVI_PASSWORD=your-private-vivi-password
 ADMIN_PASSWORD=your-admin-password
 APP_ENV=production
 ```
@@ -104,7 +130,7 @@ APP_ENV=production
 gunicorn app:app
 ```
 
-4. Add `SECRET_KEY`, `ADMIN_PASSWORD`, and `APP_ENV=production`.
+4. Add `SECRET_KEY`, `VIVI_USERNAME`, `VIVI_PASSWORD`, `ADMIN_PASSWORD`, and `APP_ENV=production`.
 
 Railway provides `PORT` automatically.
 
@@ -132,7 +158,7 @@ Admin can:
 - View full stats.
 - View recent check-ins, garden messages, fortune draws, and Cola interactions.
 - Delete records.
-- Export all saved data as JSON at `/admin/export`.
+- Export saved data as JSON at `/admin/export`.
 
 ## SQLite Persistence Notes
 
@@ -143,6 +169,5 @@ On free or ephemeral hosting, local SQLite files may be reset during redeploys o
 ## Suggested Next Improvements
 
 - Add a simple backup job for SQLite exports.
-- Add a private passcode gate for all public pages if the site URL will be shared widely.
-- Add calendar-style mood visualization.
+- Add a calendar-style mood visualization.
 - Add optional deployment storage configuration for Render persistent disks or Railway volumes.

@@ -2,7 +2,7 @@
 {% block title %}For Vivi · Daily Magic{% endblock %}
 
 {% block content %}
-<section class="hero-section">
+<section class="hero-section hero-{{ profile.ambience }}">
   <div class="hero-copy">
     <p class="eyebrow">Daily Magic</p>
     <h1 class="hero-title" id="secret-title">For Vivi</h1>
@@ -10,6 +10,14 @@
     <div class="hero-greeting">{{ profile.greeting }}</div>
   </div>
   <div class="hero-visual" aria-hidden="true">
+    <div class="outdoor-scene">
+      <span class="scene-cloud cloud-one"></span>
+      <span class="scene-cloud cloud-two"></span>
+      <span class="scene-sun"></span>
+      <span class="scene-path"></span>
+      <span class="scene-flower flower-one"></span>
+      <span class="scene-flower flower-two"></span>
+    </div>
     <div class="moon-orbit">
       <span class="heart-dot dot-a">♡</span>
       <span class="heart-dot dot-b">✦</span>
@@ -33,7 +41,7 @@
     <div class="warmth-meter" aria-label="今日温柔值 {{ profile.warmth }}">
       <div style="width: {{ profile.warmth }}%"></div>
     </div>
-    <p class="warmth-copy">今日温柔值 {{ profile.warmth }}/100</p>
+    <p class="warmth-copy">今日温柔值 {{ profile.warmth }}/100 · 阳光值 {{ profile.sunlight }}/100</p>
   </article>
 
   <div class="daily-grid">
@@ -52,6 +60,14 @@
     <article class="glass-card mini-stat">
       <span>可乐喵语</span>
       <strong>{{ profile.cola_message }}</strong>
+    </article>
+    <article class="glass-card mini-stat outdoor-stat">
+      <span>春日户外</span>
+      <strong>{{ profile.outdoor_moment }}</strong>
+    </article>
+    <article class="glass-card mini-stat outdoor-stat">
+      <span>今日风向</span>
+      <strong>{{ profile.breeze }}</strong>
     </article>
   </div>
 </section>

@@ -144,6 +144,21 @@ function setupHeartButton() {
   });
 }
 
+function setupColaActions() {
+  const stage = qs("[data-cola-stage]");
+  qsa("[data-cola-action]").forEach((form) => {
+    const button = qs("button", form);
+    form.addEventListener("submit", (event) => {
+      if (form.dataset.submitting === "true") return;
+      event.preventDefault();
+      form.dataset.submitting = "true";
+      if (stage) stage.classList.add("is-playing");
+      if (button) button.classList.add("is-drawing");
+      window.setTimeout(() => form.submit(), 260);
+    });
+  });
+}
+
 function setupTapFeedback() {
   qsa("button, .entry-card, .bottom-nav-item").forEach((item) => {
     item.addEventListener("pointerdown", () => item.classList.add("is-pressing"));
@@ -159,5 +174,6 @@ document.addEventListener("DOMContentLoaded", () => {
   setupSecretTitle();
   setupRandomCards();
   setupHeartButton();
+  setupColaActions();
   setupTapFeedback();
 });

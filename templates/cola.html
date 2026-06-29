@@ -8,15 +8,26 @@
   <p>{{ daily_message }}</p>
 </section>
 
-<section class="cola-stage">
-  <div class="css-cat" aria-label="可乐的猫猫插画">
+<section class="cola-stage cozy-cat-card" data-cola-stage>
+  <div class="paw-trail" aria-hidden="true">
+    <span>🐾</span><span>🐾</span><span>🐾</span>
+  </div>
+  <div class="sunbeam" aria-hidden="true"></div>
+  <div class="tiny-blanket" aria-hidden="true"></div>
+  <div class="fish-snack" aria-hidden="true">🐟</div>
+  <div class="cola-speech">{{ status }}</div>
+  <div class="css-cat cute-cat" aria-label="可乐的猫猫插画">
     <div class="cat-ear left"></div>
     <div class="cat-ear right"></div>
     <div class="cat-face">
+      <span class="cat-cheek left"></span>
+      <span class="cat-cheek right"></span>
       <span class="eye left"></span>
       <span class="eye right"></span>
       <span class="nose"></span>
       <span class="mouth"></span>
+      <span class="cat-paw paw-left"></span>
+      <span class="cat-paw paw-right"></span>
     </div>
     <div class="cat-tail"></div>
   </div>
@@ -26,14 +37,17 @@
   </article>
 </section>
 
-<section class="stats-row">
-  <article class="memory-item"><strong>{{ counts.today_pet }}</strong><span>今天摸摸</span></article>
-  <article class="memory-item"><strong>{{ counts.total_feed }}</strong><span>小鱼干</span></article>
+<section class="stats-row cola-stat-row">
+  <article class="memory-item"><strong>{{ counts.today_total }}</strong><span>今日互动</span></article>
+  <article class="memory-item"><strong>{{ counts.total_interactions }}</strong><span>总互动</span></article>
   <article class="memory-item"><strong>{{ counts.guard_value }}</strong><span>守护值</span></article>
+  <article class="memory-item"><strong>{{ counts.total_feed }}</strong><span>小鱼干</span></article>
+  <article class="memory-item"><strong>{{ counts.today_signal }}</strong><span>今日喵电波</span></article>
+  <article class="memory-item"><strong>{{ counts.rare_count }}</strong><span>稀有回应</span></article>
 </section>
 
 {% if latest_response %}
-<section class="glass-card cola-response {% if latest_response.rarity == 'rare' %}rare-response{% endif %}">
+<section class="glass-card cola-response {% if latest_response.rarity == 'super_rare' %}super-rare-response{% elif latest_response.rarity == 'rare' %}rare-response{% endif %}">
   <span>{{ latest_response.emoji }} {{ latest_response.action }}</span>
   <p>{{ latest_response.text }}</p>
 </section>
@@ -41,7 +55,7 @@
 
 <section class="cola-actions">
   {% for key, action in actions.items() %}
-    <form method="post">
+    <form method="post" data-cola-action>
       <input type="hidden" name="action" value="{{ key }}">
       <button class="action-button" type="submit">
         <span>{{ action.emoji }}</span>
@@ -59,7 +73,7 @@
   {% if recent_events %}
     <div class="compact-list">
       {% for event in recent_events %}
-        <article class="glass-card compact-row {% if event['rarity'] == 'rare' %}rare-response{% endif %}">
+        <article class="glass-card compact-row {% if event['rarity'] == 'super_rare' %}super-rare-response{% elif event['rarity'] == 'rare' %}rare-response{% endif %}">
           <span>{{ actions[event["action"]].emoji if event["action"] in actions else "🐾" }}</span>
           <div>
             <strong>{{ actions[event["action"]].label if event["action"] in actions else event["action"] }}</strong>
@@ -70,7 +84,7 @@
       {% endfor %}
     </div>
   {% else %}
-    <div class="empty-state">可乐正在等 Vivi 第一次摸摸。</div>
+    <div class="empty-state">可乐正在小毯子上等 Vivi 第一次互动。</div>
   {% endif %}
 </section>
 {% endblock %}

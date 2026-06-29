@@ -5,7 +5,7 @@
 <section class="page-hero box-hero">
   <p class="eyebrow">Secret Box</p>
   <h1>Vivi 的小盒子</h1>
-  <p>打开一点夸夸、治愈、奖励和合理摆烂许可。</p>
+  <p>打开一点夸夸、治愈、奖励、户外小冒险和合理摆烂许可。</p>
 </section>
 
 <section class="box-grid">
@@ -29,6 +29,36 @@
     <p data-random-output>{{ daily_box.reward }}</p>
     <button class="icon-button" type="button" data-random-button>抽奖励</button>
   </article>
+  <article class="glass-card box-card outdoor-box-card" data-random-card data-pool='{{ outdoor_adventures|tojson }}'>
+    <span>今日户外小冒险</span>
+    <p data-random-output>{{ daily_box.outdoor }}</p>
+    <button class="icon-button" type="button" data-random-button>换冒险</button>
+  </article>
+  <article class="glass-card box-card" data-random-card data-pool='{{ cloud_observations|tojson }}'>
+    <span>今日云朵观察</span>
+    <p data-random-output>{{ daily_box.cloud }}</p>
+    <button class="icon-button" type="button" data-random-button>看云</button>
+  </article>
+  <article class="glass-card box-card" data-random-card data-pool='{{ walk_reasons|tojson }}'>
+    <span>今日散步理由</span>
+    <p data-random-output>{{ daily_box.walk }}</p>
+    <button class="icon-button" type="button" data-random-button>换理由</button>
+  </article>
+  <article class="glass-card box-card" data-random-card data-pool='{{ milk_tea_coupons|tojson }}'>
+    <span>今日奶茶幻想券</span>
+    <p data-random-output>{{ daily_box.milktea }}</p>
+    <button class="icon-button" type="button" data-random-button>抽一张</button>
+  </article>
+  <article class="glass-card box-card" data-random-card data-pool='{{ cola_guardian_spells|tojson }}'>
+    <span>今日可乐守护咒语</span>
+    <p data-random-output>{{ daily_box.cola_spell }}</p>
+    <button class="icon-button" type="button" data-random-button>换咒语</button>
+  </article>
+  <article class="glass-card box-card" data-random-card data-pool='{{ good_luck_stickers|tojson }}'>
+    <span>今日好运贴纸</span>
+    <p data-random-output>{{ daily_box.sticker }}</p>
+    <button class="icon-button" type="button" data-random-button>换贴纸</button>
+  </article>
   <article class="glass-card box-card heart-card">
     <span>心动按钮</span>
     <p data-heart-output>点一下，看看今天的小心动。</p>
@@ -38,8 +68,28 @@
   <article class="certificate-card">
     <span>摆烂许可证</span>
     <h2>兹证明</h2>
-    <p>Vivi 今日可以合理摆烂 <strong>{{ daily_box.certificate }}</strong>。</p>
+    <p><strong>{{ daily_box.certificate }}</strong></p>
     <small>签发单位：可乐与 For Vivi 温柔事务所</small>
   </article>
+</section>
+
+<section class="history-section">
+  <div class="section-heading">
+    <p class="eyebrow">Collection</p>
+    <h2>最近收集</h2>
+  </div>
+  {% if recent_box_events %}
+    <div class="history-grid">
+      {% for item in recent_box_events %}
+        <article class="history-card glass-card">
+          <span>{{ item["kind"] }}</span>
+          <strong>{{ item["content"] }}</strong>
+          <small>{{ item["created_at"]|friendly_datetime }}</small>
+        </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="empty-state">今天打开的小奖励会慢慢收集在这里。</div>
+  {% endif %}
 </section>
 {% endblock %}

@@ -14,15 +14,24 @@
     <span></span><span></span><span></span><span></span><span></span>
   </div>
 
-  <header class="topbar">
-    <a class="brand-mark" href="{{ url_for('index') }}" aria-label="For Vivi Home">
-      <span class="brand-dot"></span>
-      <span>For Vivi</span>
-    </a>
-    {% if admin_logged_in %}
-      <a class="admin-pill" href="{{ url_for('admin') }}">小后台</a>
-    {% endif %}
-  </header>
+  {% if request.endpoint != "login" %}
+    <header class="topbar">
+      <a class="brand-mark" href="{{ url_for('index') }}" aria-label="For Vivi Home">
+        <span class="brand-dot"></span>
+        <span>For Vivi</span>
+      </a>
+      <div class="topbar-actions">
+        {% if admin_logged_in %}
+          <a class="admin-pill" href="{{ url_for('admin') }}">小后台</a>
+        {% endif %}
+        {% if vivi_logged_in %}
+          <form method="post" action="{{ url_for('logout') }}">
+            <button class="admin-pill topbar-button" type="submit">合上小宇宙</button>
+          </form>
+        {% endif %}
+      </div>
+    </header>
+  {% endif %}
 
   <main class="app-shell">
     {% with messages = get_flashed_messages(with_categories=true) %}
@@ -38,15 +47,17 @@
     {% block content %}{% endblock %}
   </main>
 
-  <nav class="bottom-nav" aria-label="主导航">
-    {% for item in nav_items %}
-      <a class="bottom-nav-item {% if request.endpoint == item.endpoint %}is-active{% endif %}"
-         href="{{ url_for(item.endpoint) }}">
-        <span>{{ item.icon }}</span>
-        <small>{{ item.label }}</small>
-      </a>
-    {% endfor %}
-  </nav>
+  {% if request.endpoint != "login" %}
+    <nav class="bottom-nav" aria-label="主导航">
+      {% for item in nav_items %}
+        <a class="bottom-nav-item {% if request.endpoint == item.endpoint %}is-active{% endif %}"
+           href="{{ url_for(item.endpoint) }}">
+          <span>{{ item.icon }}</span>
+          <small>{{ item.label }}</small>
+        </a>
+      {% endfor %}
+    </nav>
+  {% endif %}
 
   <script src="{{ url_for('static', filename='js/main.js') }}" defer></script>
   {% block scripts %}{% endblock %}
