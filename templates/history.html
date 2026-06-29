@@ -120,14 +120,14 @@
       {% for entry in travel_entries %}
         <article class="history-record-card glass-card">
           <div class="record-kicker">
-            <span>{{ entry.entry_date }} · {{ entry.location }}</span>
+            <span>{{ entry.plan_title or "旅行计划" }} · {{ entry.entry_date }} · {{ entry.location }}</span>
             <strong>{{ entry.mood_label }}</strong>
           </div>
           <p>{{ entry.content }}</p>
           {% if entry.highlight %}<small>高光：{{ entry.highlight }}</small>{% endif %}
-          {% if entry.tags %}
+          {% if entry.tag_list %}
             <div class="history-chip-row">
-              {% for tag in entry.tags %}
+              {% for tag in entry.tag_list %}
                 <span class="history-chip">{{ tag }}</span>
               {% endfor %}
             </div>

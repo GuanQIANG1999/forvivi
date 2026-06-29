@@ -7,7 +7,7 @@
     <div>
       <p class="eyebrow">Private Control Room</p>
       <h1>Guan 的控制台</h1>
-      <p>只在这里管理旅行手帐、路线卡、私密备忘和隐藏惊喜。</p>
+      <p>只在这里管理旅行计划、路线卡、旅行手帐、私密备忘和隐藏惊喜。</p>
     </div>
     <form method="post" action="{{ url_for('owner_logout') }}">
       <button class="secondary-button" type="submit">退出</button>
@@ -25,6 +25,7 @@
     <article class="memory-item"><strong>{{ stats.total_messages }}</strong><span>花园</span></article>
     <article class="memory-item"><strong>{{ stats.total_fortunes }}</strong><span>抽签</span></article>
     <article class="memory-item"><strong>{{ stats.total_cola }}</strong><span>可乐互动</span></article>
+    <article class="memory-item"><strong>{{ stats.total_travel_plans }}</strong><span>旅行计划</span></article>
     <article class="memory-item"><strong>{{ stats.total_travel_entries }}</strong><span>旅行手帐</span></article>
     <article class="memory-item"><strong>{{ stats.streak }}</strong><span>连续打卡</span></article>
     <article class="memory-item"><strong>{{ stats.average_energy or "—" }}</strong><span>平均能量</span></article>
@@ -33,9 +34,56 @@
   </section>
 
   <section class="glass-card owner-summary">
+    <p>旅行计划数：{{ stats.total_travel_plans }}</p>
     <p>最新旅行地点：{{ stats.latest_travel_location }}</p>
     <p>最常见心情：{{ stats.most_common_mood }}</p>
     <p>最常用旅行标签：{{ stats.most_common_travel_tag }}</p>
+  </section>
+
+  <section class="owner-panel">
+    <div class="section-heading">
+      <p class="eyebrow">Travel Plans</p>
+      <h2>旅行计划管理</h2>
+    </div>
+    <form class="glass-card owner-route-form" method="post" action="{{ url_for('owner_add_travel_plan') }}">
+      <input name="title" placeholder="计划名称，例如：Japan Spring 2027">
+      <input name="slug" placeholder="URL slug，可留空自动生成">
+      <input name="subtitle" placeholder="一句给 Vivi 看的简介">
+      <input name="date_range" placeholder="日期范围">
+      <input name="destination" placeholder="目的地">
+      <input name="emoji" placeholder="emoji" value="🧳">
+      <select name="status">
+        <option value="planned">planned</option>
+        <option value="active">active</option>
+        <option value="archived">archived</option>
+      </select>
+      <textarea name="cover_note" placeholder="封面小备注"></textarea>
+      <input name="sort_order" type="number" value="100">
+      <label class="owner-check"><input type="checkbox" name="is_active" checked> 前台显示</label>
+      <button class="primary-button" type="submit">新增旅行计划</button>
+    </form>
+    <div class="owner-route-list">
+      {% for plan in travel_plans %}
+        <form class="glass-card owner-route-form" method="post" action="{{ url_for('owner_update_travel_plan', item_id=plan['id']) }}">
+          <input name="title" value="{{ plan['title'] }}">
+          <input name="slug" value="{{ plan['slug'] }}">
+          <input name="subtitle" value="{{ plan['subtitle'] }}">
+          <input name="date_range" value="{{ plan['date_range'] }}">
+          <input name="destination" value="{{ plan['destination'] }}">
+          <input name="emoji" value="{{ plan['emoji'] }}">
+          <select name="status">
+            <option value="planned" {% if plan['status'] == 'planned' %}selected{% endif %}>planned</option>
+            <option value="active" {% if plan['status'] == 'active' %}selected{% endif %}>active</option>
+            <option value="archived" {% if plan['status'] == 'archived' %}selected{% endif %}>archived</option>
+          </select>
+          <textarea name="cover_note">{{ plan["cover_note"] }}</textarea>
+          <input name="sort_order" type="number" value="{{ plan['sort_order'] }}">
+          <label class="owner-check"><input type="checkbox" name="is_active" {% if plan['is_active'] %}checked{% endif %}> 前台显示</label>
+          <small>{{ plan["route_count"] }} 张路线卡 · {{ plan["entry_count"] }} 条手帐 · {{ plan["postcard_count"] }} 张明信片</small>
+          <button class="secondary-button" type="submit">保存旅行计划</button>
+        </form>
+      {% endfor %}
+    </div>
   </section>
 
   <section class="owner-panel">
@@ -44,6 +92,12 @@
       <h2>旅行手帐管理</h2>
     </div>
     <form class="glass-card owner-filter-form" method="get">
+      <select name="plan_id">
+        <option value="">全部旅行计划</option>
+        {% for plan in travel_plans %}
+          <option value="{{ plan['id'] }}" {% if selected_plan_id == plan['id']|string %}selected{% endif %}>{{ plan['title'] }}</option>
+        {% endfor %}
+      </select>
       <input type="date" name="date" value="{{ filters.date }}">
       <input name="location" value="{{ filters.location }}" placeholder="地点筛选">
       <select name="tag">
@@ -64,7 +118,7 @@
       {% for entry in travel_entries %}
         <article class="owner-row glass-card">
           <div>
-            <strong>{{ entry.entry_date }} · {{ entry.location }} · {{ entry.mood_label }}</strong>
+            <strong>{{ entry.plan_title or "旅行计划" }} · {{ entry.entry_date }} · {{ entry.location }} · {{ entry.mood_label }}</strong>
             <small>{{ entry.tag_list|join(" / ") }}</small>
             <p>{{ entry.content }}</p>
           </div>
@@ -111,7 +165,7 @@
       <div class="glass-card owner-activity-card">
         <h3>旅行</h3>
         {% for item in recent_travel %}
-          <p>{{ item.entry_date }} · {{ item.location }} · {{ item.mood_label }}</p>
+          <p>{{ item.plan_title or "旅行计划" }} · {{ item.entry_date }} · {{ item.location }} · {{ item.mood_label }}</p>
         {% else %}<p>暂无</p>{% endfor %}
       </div>
     </div>
@@ -123,6 +177,11 @@
       <h2>高层级路线卡</h2>
     </div>
     <form class="glass-card owner-route-form" method="post" action="{{ url_for('owner_add_route') }}">
+      <select name="plan_id">
+        {% for plan in travel_plans %}
+          <option value="{{ plan['id'] }}" {% if selected_plan_id == plan['id']|string %}selected{% endif %}>{{ plan['title'] }}</option>
+        {% endfor %}
+      </select>
       <input name="date_range" placeholder="日期范围">
       <input name="title" placeholder="标题">
       <input name="location" placeholder="地点">
@@ -139,6 +198,11 @@
     <div class="owner-route-list">
       {% for route in route_cards %}
         <form class="glass-card owner-route-form" method="post" action="{{ url_for('owner_update_route', item_id=route['id']) }}">
+          <select name="plan_id">
+            {% for plan in travel_plans %}
+              <option value="{{ plan['id'] }}" {% if route['plan_id'] == plan['id'] %}selected{% endif %}>{{ plan['title'] }}</option>
+            {% endfor %}
+          </select>
           <input name="date_range" value="{{ route['date_range'] }}">
           <input name="title" value="{{ route['title'] }}">
           <input name="location" value="{{ route['location'] }}">
@@ -150,6 +214,7 @@
           <textarea name="surprise_idea">{{ route["surprise_idea"] }}</textarea>
           <input name="sort_order" type="number" value="{{ route['sort_order'] }}">
           <label class="owner-check"><input type="checkbox" name="is_active" {% if route['is_active'] %}checked{% endif %}> 公开显示</label>
+          <small>所属计划：{{ route["plan_title"] or "未设置" }}</small>
           <button class="secondary-button" type="submit">保存</button>
         </form>
         <form method="post" action="{{ url_for('owner_delete_route', item_id=route['id']) }}">

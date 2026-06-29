@@ -1,0 +1,219 @@
+{% extends "base.html" %}
+{% block title %}{{ plan["title"] }} · For Vivi{% endblock %}
+
+{% block content %}
+<section class="page-hero travel-hero">
+  <p class="eyebrow">Travel Plan</p>
+  <h1>{{ plan["emoji"] }} {{ plan["title"] }}</h1>
+  <p>{{ plan["subtitle"] or "Vivi 的这一段旅行，有自己的路线、手帐和明信片。" }}</p>
+  <div class="travel-plan-meta">
+    {% if plan["date_range"] %}<span>{{ plan["date_range"] }}</span>{% endif %}
+    {% if plan["destination"] %}<span>{{ plan["destination"] }}</span>{% endif %}
+    <span>{{ plan["status"] }}</span>
+  </div>
+  <a class="section-link" href="{{ url_for('travel') }}">全部旅行计划</a>
+</section>
+
+{% if surprises %}
+  <section class="surprise-stack">
+    {% for surprise in surprises %}
+      <article class="glass-card surprise-card">
+        <span>Guan 藏的小惊喜</span>
+        <h2>{{ surprise["title"] }}</h2>
+        <p>{{ surprise["content"] }}</p>
+      </article>
+    {% endfor %}
+  </section>
+{% endif %}
+
+<section class="travel-dashboard-grid">
+  <article class="glass-card travel-note-card">
+    <span>旅行小提醒</span>
+    <p>{{ safety_reminder }}</p>
+  </article>
+  <article class="glass-card travel-note-card">
+    <span>今天可以记</span>
+    <p>{{ daily_prompt }}</p>
+    <button class="icon-button" type="button" data-travel-prompt-button data-prompts='{{ prompt_pool|tojson }}'>不知道写什么？</button>
+    <small data-travel-prompt-output></small>
+  </article>
+  <article class="glass-card travel-note-card">
+    <span>可乐远程夸夸</span>
+    <p>{{ brave_praise }}</p>
+  </article>
+</section>
+
+<section class="route-map-section">
+  <div class="section-heading">
+    <p class="eyebrow">Soft Map</p>
+    <h2>旅途小地图</h2>
+  </div>
+  <p class="route-privacy-note">这里只展示这次旅行的高层级路线灵感，不放住宿、预订、联系方式、邮箱、确认号或其他敏感信息。</p>
+  <div class="route-map">
+    {% for card in route_cards %}
+      <details class="route-card glass-card">
+        <summary>
+          <span class="route-emoji">{{ card["emoji"] }}</span>
+          <span>
+            <strong>{{ card["title"] }}</strong>
+            <small>{{ card["date_range"] }} · {{ card["location"] }}</small>
+          </span>
+        </summary>
+        <p>{{ card["vibe"] }}</p>
+        <p>{{ card["tiny_note"] }}</p>
+        <small>Vivi 可以记：{{ card["prompt"] }}</small>
+      </details>
+    {% else %}
+      <div class="empty-state">这次旅行的路线卡还在准备中。</div>
+    {% endfor %}
+  </div>
+  <div class="glass-card route-message">{{ route_message }}</div>
+</section>
+
+<form class="glass-card form-card travel-form" method="post">
+  <input type="hidden" name="action" value="entry">
+  <fieldset>
+    <legend>今天的旅行心情</legend>
+    <div class="mood-grid travel-mood-grid">
+      {% for key, mood in travel_moods.items() %}
+        <label class="mood-option" style="--mood-color: {{ mood.color }}">
+          <input type="radio" name="mood" value="{{ key }}" required>
+          <span class="mood-emoji">{{ mood.emoji }}</span>
+          <span>{{ mood.label }}</span>
+        </label>
+      {% endfor %}
+    </div>
+  </fieldset>
+
+  <div class="travel-two-col">
+    <label class="field-label">
+      日期
+      <input type="date" name="entry_date" value="{{ request.args.get('date', '') }}">
+    </label>
+    <label class="field-label">
+      地点 / 城市
+      <input name="location" maxlength="80" placeholder="例如：La Fortuna">
+    </label>
+  </div>
+
+  <label class="field-label">
+    天气 / 氛围
+    <input name="weather" maxlength="80" placeholder="例如：雨林湿湿的、海风很舒服">
+  </label>
+
+  <fieldset>
+    <legend>旅行标签</legend>
+    <div class="tag-picker travel-tag-picker">
+      {% for tag in travel_tags %}
+        <label>
+          <input type="checkbox" name="tags" value="{{ tag }}">
+          <span>🏷️</span>
+          {{ tag }}
+        </label>
+      {% endfor %}
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>今天的旅行电量</legend>
+    <div class="energy-picker">
+      {% for level in range(1, 6) %}
+        <label>
+          <input type="radio" name="energy" value="{{ level }}" {% if level == 3 %}checked{% endif %}>
+          <span>{{ "♥" * level }}</span>
+        </label>
+      {% endfor %}
+    </div>
+  </fieldset>
+
+  <label class="field-label">
+    正文
+    <textarea name="content" maxlength="800" rows="6" placeholder="今天的风景、路上的小事、勇敢的一秒，都可以写下来。"></textarea>
+    <small data-count-for="content">0/800</small>
+  </label>
+  <label class="field-label">
+    今日高光
+    <input name="highlight" maxlength="200" placeholder="今天最想收藏的一幕">
+    <small data-count-for="highlight">0/200</small>
+  </label>
+  <label class="field-label">
+    今日小困难
+    <input name="difficulty" maxlength="200" placeholder="可以很小，也可以不写">
+    <small data-count-for="difficulty">0/200</small>
+  </label>
+  <label class="field-label">
+    我想记住
+    <input name="remember_text" maxlength="200" placeholder="写给未来 Vivi 的旅行记忆">
+    <small data-count-for="remember_text">0/200</small>
+  </label>
+  <button class="primary-button" type="submit">存进这次旅行</button>
+</form>
+
+<section class="travel-tools">
+  <a class="secondary-button bottle-button" href="{{ url_for('travel_plan', slug=plan['slug'], bottle=1) }}">捡一张旅行明信片</a>
+  <form method="post" class="postcard-form">
+    <input type="hidden" name="action" value="postcard">
+    <input type="hidden" name="postcard_location" value="{{ plan['destination'] or '海岛与丛林之间' }}">
+    <button class="secondary-button" type="submit">生成今日旅行明信片</button>
+  </form>
+</section>
+
+{% if bottle_entry %}
+  <section class="glass-card bottle-card travel-bottle">
+    <span>旅行漂流瓶 · {{ bottle_entry.entry_date }}</span>
+    <h2>{{ bottle_entry.location }} · {{ bottle_entry.mood_label }}</h2>
+    <p>{{ bottle_entry.content }}</p>
+    <small>{{ bottle_entry.cola_reply }}</small>
+  </section>
+{% elif bottle_postcard %}
+  <section class="glass-card bottle-card travel-bottle">
+    <span>{{ bottle_postcard.title }}</span>
+    <p>{{ bottle_postcard.content }}</p>
+    <small>{{ bottle_postcard.cola_comment }}</small>
+  </section>
+{% elif request.args.get("bottle") == "1" %}
+  <section class="glass-card bottle-card travel-bottle">
+    <p>这里还在等 Vivi 把第一阵风装进去。</p>
+  </section>
+{% endif %}
+
+{% if latest_postcard %}
+  <section class="postcard-card">
+    <span>今日旅行明信片</span>
+    <h2>{{ latest_postcard["title"] }}</h2>
+    <p>{{ latest_postcard["content"] }}</p>
+    <small>{{ latest_postcard["cola_comment"] }}</small>
+  </section>
+{% endif %}
+
+<section class="history-section">
+  <div class="section-heading">
+    <p class="eyebrow">Memories</p>
+    <h2>这次旅行的记忆</h2>
+  </div>
+  {% if entries %}
+    <div class="travel-entry-grid">
+      {% for entry in entries %}
+        <article class="travel-entry-card glass-card">
+          <div class="travel-card-top">
+            <span>{{ entry.entry_date }} · {{ entry.location }}</span>
+            <strong>{{ travel_moods[entry.mood].emoji if entry.mood in travel_moods else "✈️" }} {{ entry.mood_label }}</strong>
+          </div>
+          <div class="tag-chip-row">
+            {% for tag in entry.tag_list %}
+              <small>{{ tag }}</small>
+            {% endfor %}
+          </div>
+          {% if entry.highlight %}<p class="travel-highlight">高光：{{ entry.highlight }}</p>{% endif %}
+          <p>{{ entry.content }}</p>
+          {% if entry.difficulty %}<small>小困难：{{ entry.difficulty }}</small>{% endif %}
+          {% if entry.remember_text %}<small>想记住：{{ entry.remember_text }}</small>{% endif %}
+          <footer>可乐远程评论：{{ entry.cola_reply }}</footer>
+        </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="empty-state">这次旅行的手帐正在等 Vivi 写下第一阵风。</div>
+  {% endif %}
+</section>
+{% endblock %}

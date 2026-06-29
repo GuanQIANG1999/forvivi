@@ -10,6 +10,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from flask import (
+    abort,
     Flask,
     Response,
     flash,
@@ -66,7 +67,17 @@ VIVI_FALLBACK_USERNAME = "vivichen"
 VIVI_FALLBACK_PASSWORD = "vivi_guan"
 OWNER_FALLBACK_USERNAME = "guan"
 OWNER_FALLBACK_PASSWORD = "guan-local-owner"
-PROTECTED_ENDPOINTS = {"index", "checkin", "fortune", "cola", "garden", "box", "travel", "history"}
+PROTECTED_ENDPOINTS = {
+    "index",
+    "checkin",
+    "fortune",
+    "cola",
+    "garden",
+    "box",
+    "travel",
+    "travel_plan",
+    "history",
+}
 
 app = Flask(__name__, instance_relative_config=True)
 app.config.update(
@@ -155,8 +166,25 @@ def init_db():
             created_at TEXT NOT NULL
         );
 
+        CREATE TABLE IF NOT EXISTS travel_plans (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            slug TEXT NOT NULL UNIQUE,
+            title TEXT NOT NULL,
+            subtitle TEXT NOT NULL DEFAULT '',
+            date_range TEXT NOT NULL DEFAULT '',
+            destination TEXT NOT NULL DEFAULT '',
+            emoji TEXT NOT NULL DEFAULT '🧳',
+            status TEXT NOT NULL DEFAULT 'active',
+            cover_note TEXT NOT NULL DEFAULT '',
+            is_active INTEGER NOT NULL DEFAULT 1,
+            sort_order INTEGER NOT NULL DEFAULT 100,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+
         CREATE TABLE IF NOT EXISTS travel_entries (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
+            plan_id INTEGER,
             entry_date TEXT NOT NULL,
             location TEXT NOT NULL,
             mood TEXT NOT NULL,
@@ -175,6 +203,7 @@ def init_db():
 
         CREATE TABLE IF NOT EXISTS travel_postcards (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
+            plan_id INTEGER,
             title TEXT NOT NULL,
             location TEXT NOT NULL DEFAULT '',
             content TEXT NOT NULL,
@@ -184,6 +213,7 @@ def init_db():
 
         CREATE TABLE IF NOT EXISTS itinerary_route_cards (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
+            plan_id INTEGER,
             date_range TEXT NOT NULL DEFAULT '',
             title TEXT NOT NULL,
             location TEXT NOT NULL DEFAULT '',
@@ -225,24 +255,71 @@ def init_db():
     _ensure_column(db, "garden_messages", "response", "TEXT NOT NULL DEFAULT ''")
     _ensure_column(db, "cola_events", "response", "TEXT NOT NULL DEFAULT ''")
     _ensure_column(db, "cola_events", "rarity", "TEXT NOT NULL DEFAULT 'normal'")
-    seed_default_route_cards(db)
+    _ensure_column(db, "travel_entries", "plan_id", "INTEGER")
+    _ensure_column(db, "travel_postcards", "plan_id", "INTEGER")
+    _ensure_column(db, "itinerary_route_cards", "plan_id", "INTEGER")
+    default_plan_id = ensure_default_travel_plan(db)
+    seed_default_route_cards(db, default_plan_id)
+    attach_orphaned_travel_records(db, default_plan_id)
     db.commit()
 
 
-def seed_default_route_cards(db):
+def ensure_default_travel_plan(db):
+    timestamp = now_iso()
+    plan = db.execute(
+        "SELECT id FROM travel_plans WHERE slug = ?",
+        ("central-america-2026",),
+    ).fetchone()
+    if plan:
+        return plan["id"]
+    cursor = db.execute(
+        """
+        INSERT INTO travel_plans (
+            slug, title, subtitle, date_range, destination, emoji, status,
+            cover_note, is_active, sort_order, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
+        """,
+        (
+            "central-america-2026",
+            "Central America 2026",
+            "Vivi 和朋友的火山、云雾森林、丛林与海岛路线",
+            "2026年7月9日-7月27日",
+            "Costa Rica / Panama",
+            "🌴",
+            "active",
+            "这次旅行是第一个独立计划；以后新的旅行也会在这里拥有自己的路线和记忆。",
+            10,
+            timestamp,
+            timestamp,
+        ),
+    )
+    return cursor.lastrowid
+
+
+def attach_orphaned_travel_records(db, default_plan_id):
+    for table in ("travel_entries", "travel_postcards", "itinerary_route_cards"):
+        db.execute(
+            f"UPDATE {table} SET plan_id = ? WHERE plan_id IS NULL",
+            (default_plan_id,),
+        )
+
+
+def seed_default_route_cards(db, default_plan_id=None):
     existing = db.execute("SELECT COUNT(*) AS c FROM itinerary_route_cards").fetchone()["c"]
     if existing:
         return
+    default_plan_id = default_plan_id or ensure_default_travel_plan(db)
     timestamp = now_iso()
     for card in TRAVEL_ROUTE_CARDS:
         db.execute(
             """
             INSERT INTO itinerary_route_cards (
-                date_range, title, location, emoji, vibe, tiny_note, prompt,
+                plan_id, date_range, title, location, emoji, vibe, tiny_note, prompt,
                 sort_order, is_active, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
             """,
             (
+                default_plan_id,
                 card["date_range"],
                 card["title"],
                 card["location"],
@@ -558,6 +635,78 @@ def rows_as_dicts(rows):
     return [dict(row) for row in rows]
 
 
+def slugify(value, fallback="trip"):
+    slug = re.sub(r"[^a-z0-9]+", "-", (value or "").lower()).strip("-")
+    return slug or fallback
+
+
+def unique_travel_slug(db, raw_value, existing_id=None):
+    base_slug = slugify(raw_value, f"trip-{today_vancouver().year}")
+    slug = base_slug
+    suffix = 2
+    while True:
+        row = db.execute("SELECT id FROM travel_plans WHERE slug = ?", (slug,)).fetchone()
+        if not row or (existing_id and row["id"] == existing_id):
+            return slug
+        slug = f"{base_slug}-{suffix}"
+        suffix += 1
+
+
+def get_default_travel_plan(db=None):
+    db = db or get_db()
+    return db.execute(
+        "SELECT * FROM travel_plans ORDER BY sort_order, id LIMIT 1"
+    ).fetchone()
+
+
+def get_travel_plan_by_slug(slug, active_only=True):
+    query = "SELECT * FROM travel_plans WHERE slug = ?"
+    params = [slug]
+    if active_only:
+        query += " AND is_active = 1"
+    return get_db().execute(query, params).fetchone()
+
+
+def coerce_plan_id(db, raw_value):
+    try:
+        plan_id = int(raw_value or 0)
+    except ValueError:
+        plan_id = 0
+    if plan_id:
+        row = db.execute("SELECT id FROM travel_plans WHERE id = ?", (plan_id,)).fetchone()
+        if row:
+            return row["id"]
+    default_plan = get_default_travel_plan(db)
+    return default_plan["id"] if default_plan else ensure_default_travel_plan(db)
+
+
+def get_travel_plan_summaries(db=None, include_inactive=False):
+    db = db or get_db()
+    where = "" if include_inactive else "WHERE p.is_active = 1"
+    return db.execute(
+        f"""
+        SELECT
+            p.*,
+            (SELECT COUNT(*) FROM travel_entries e WHERE e.plan_id = p.id) AS entry_count,
+            (SELECT COUNT(*) FROM itinerary_route_cards r WHERE r.plan_id = p.id) AS route_count,
+            (SELECT COUNT(*) FROM travel_postcards pc WHERE pc.plan_id = p.id) AS postcard_count,
+            (
+                SELECT e.location FROM travel_entries e
+                WHERE e.plan_id = p.id
+                ORDER BY e.entry_date DESC, e.created_at DESC LIMIT 1
+            ) AS latest_location,
+            (
+                SELECT e.entry_date FROM travel_entries e
+                WHERE e.plan_id = p.id
+                ORDER BY e.entry_date DESC, e.created_at DESC LIMIT 1
+            ) AS latest_entry_date
+        FROM travel_plans p
+        {where}
+        ORDER BY p.sort_order, p.id
+        """
+    ).fetchall()
+
+
 def encode_tags(tags):
     safe_tags = [tag for tag in tags if tag in TRAVEL_TAGS]
     return json.dumps(safe_tags, ensure_ascii=False)
@@ -634,6 +783,7 @@ def get_active_surprises(target_page):
 def get_owner_stats(db=None):
     db = db or get_db()
     stats = get_stats(db)
+    travel_plans = db.execute("SELECT COUNT(*) AS c FROM travel_plans").fetchone()["c"]
     travel_total = db.execute("SELECT COUNT(*) AS c FROM travel_entries").fetchone()["c"]
     latest_location_row = db.execute(
         "SELECT location FROM travel_entries ORDER BY entry_date DESC, created_at DESC LIMIT 1"
@@ -653,6 +803,7 @@ def get_owner_stats(db=None):
     stats.update(
         {
             "total_fortunes": fortune_total,
+            "total_travel_plans": travel_plans,
             "total_travel_entries": travel_total,
             "latest_travel_location": latest_location_row["location"] if latest_location_row else "还没有",
             "most_common_travel_tag": most_common_travel_tag,
@@ -672,6 +823,7 @@ def build_export_payload(include_private=False):
         "garden_messages": rows_as_dicts(db.execute("SELECT * FROM garden_messages ORDER BY created_at DESC").fetchall()),
         "fortune_draws": rows_as_dicts(db.execute("SELECT * FROM fortune_draws ORDER BY created_at DESC").fetchall()),
         "cola_events": rows_as_dicts(db.execute("SELECT * FROM cola_events ORDER BY created_at DESC").fetchall()),
+        "travel_plans": rows_as_dicts(db.execute("SELECT * FROM travel_plans ORDER BY sort_order, id").fetchall()),
         "travel_entries": rows_as_dicts(db.execute("SELECT * FROM travel_entries ORDER BY entry_date DESC, created_at DESC").fetchall()),
         "travel_postcards": rows_as_dicts(db.execute("SELECT * FROM travel_postcards ORDER BY created_at DESC").fetchall()),
     }
@@ -1001,7 +1153,12 @@ def history():
         "SELECT * FROM cola_events ORDER BY created_at DESC LIMIT 60"
     ).fetchall()
     travel_entries = db.execute(
-        "SELECT * FROM travel_entries ORDER BY entry_date DESC, created_at DESC LIMIT 60"
+        """
+        SELECT e.*, p.title AS plan_title, p.slug AS plan_slug
+        FROM travel_entries e
+        LEFT JOIN travel_plans p ON p.id = e.plan_id
+        ORDER BY e.entry_date DESC, e.created_at DESC LIMIT 60
+        """
     ).fetchall()
     return render_template(
         "history.html",
@@ -1109,17 +1266,47 @@ def garden():
     )
 
 
-@app.route("/travel", methods=["GET", "POST"])
+@app.route("/travel")
 def travel():
     db = get_db()
+    plans = get_travel_plan_summaries(db)
+    recent_entries = [
+        travel_entry_to_dict(row)
+        for row in db.execute(
+            """
+            SELECT e.*, p.title AS plan_title, p.slug AS plan_slug
+            FROM travel_entries e
+            JOIN travel_plans p ON p.id = e.plan_id
+            WHERE p.is_active = 1
+            ORDER BY e.entry_date DESC, e.created_at DESC
+            LIMIT 8
+            """
+        ).fetchall()
+    ]
+    return render_template(
+        "travel.html",
+        plans=plans,
+        recent_entries=recent_entries,
+        surprises=get_active_surprises("travel"),
+    )
+
+
+@app.route("/travel/<slug>", methods=["GET", "POST"])
+def travel_plan(slug):
+    db = get_db()
+    plan = get_travel_plan_by_slug(slug)
+    if not plan:
+        abort(404)
+
     if request.method == "POST":
         action = request.form.get("action", "entry")
         if action == "postcard":
             postcard = generate_travel_postcard(sanitize_text(request.form.get("postcard_location", "")))
             db.execute(
-                "INSERT INTO travel_postcards (title, location, content, cola_comment, created_at) "
-                "VALUES (?, ?, ?, ?, ?)",
+                "INSERT INTO travel_postcards (plan_id, title, location, content, cola_comment, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
                 (
+                    plan["id"],
                     postcard["title"],
                     postcard["location"],
                     postcard["content"],
@@ -1129,7 +1316,7 @@ def travel():
             )
             db.commit()
             flash("今日旅行明信片已经生成。", "success")
-            return redirect(url_for("travel", postcard="1"))
+            return redirect(url_for("travel_plan", slug=plan["slug"], postcard="1"))
 
         entry_date = sanitize_text(request.form.get("entry_date", "")) or today_vancouver().isoformat()
         location = sanitize_text(request.form.get("location", ""))
@@ -1148,16 +1335,16 @@ def travel():
 
         if mood_key not in TRAVEL_MOODS:
             flash("先选择一个旅行心情吧。", "error")
-            return redirect(url_for("travel"))
+            return redirect(url_for("travel_plan", slug=plan["slug"]))
         if not location:
             flash("写一个今天的大概地点吧，不需要太具体。", "error")
-            return redirect(url_for("travel"))
+            return redirect(url_for("travel_plan", slug=plan["slug"]))
         if not content:
             flash("旅行手帐正文不能为空。", "error")
-            return redirect(url_for("travel"))
+            return redirect(url_for("travel_plan", slug=plan["slug"]))
         if not validate_travel_lengths(content, highlight, difficulty, remember_text):
             flash("文字有一点太长啦，帮 Vivi 轻轻缩短一点。", "error")
-            return redirect(url_for("travel"))
+            return redirect(url_for("travel_plan", slug=plan["slug"]))
 
         safe_tags = [tag for tag in tags if tag in TRAVEL_TAGS]
         mood = TRAVEL_MOODS[mood_key]
@@ -1166,12 +1353,13 @@ def travel():
         db.execute(
             """
             INSERT INTO travel_entries (
-                entry_date, location, mood, mood_label, weather, energy, tags,
+                plan_id, entry_date, location, mood, mood_label, weather, energy, tags,
                 content, highlight, difficulty, remember_text, cola_reply,
                 created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
+                plan["id"],
                 entry_date,
                 location,
                 mood_key,
@@ -1190,21 +1378,34 @@ def travel():
         )
         db.commit()
         flash("旅行手帐已经收好，可乐远程盖了一个爪爪章。", "success")
-        return redirect(url_for("travel", saved="1"))
+        return redirect(url_for("travel_plan", slug=plan["slug"], saved="1"))
 
     route_cards = db.execute(
-        "SELECT * FROM itinerary_route_cards WHERE is_active = 1 ORDER BY sort_order, id"
+        """
+        SELECT * FROM itinerary_route_cards
+        WHERE is_active = 1 AND plan_id = ?
+        ORDER BY sort_order, id
+        """,
+        (plan["id"],),
     ).fetchall()
     entries = [
         travel_entry_to_dict(row)
         for row in db.execute(
-            "SELECT * FROM travel_entries ORDER BY entry_date DESC, created_at DESC LIMIT 18"
+            """
+            SELECT * FROM travel_entries
+            WHERE plan_id = ?
+            ORDER BY entry_date DESC, created_at DESC LIMIT 18
+            """,
+            (plan["id"],),
         ).fetchall()
     ]
     bottle_entry = None
     bottle_postcard = None
     if request.args.get("bottle") == "1":
-        row = db.execute("SELECT * FROM travel_entries ORDER BY RANDOM() LIMIT 1").fetchone()
+        row = db.execute(
+            "SELECT * FROM travel_entries WHERE plan_id = ? ORDER BY RANDOM() LIMIT 1",
+            (plan["id"],),
+        ).fetchone()
         if row:
             bottle_entry = travel_entry_to_dict(row)
         else:
@@ -1216,13 +1417,15 @@ def travel():
     latest_postcard = None
     if request.args.get("postcard") == "1":
         latest_postcard = db.execute(
-            "SELECT * FROM travel_postcards ORDER BY created_at DESC LIMIT 1"
+            "SELECT * FROM travel_postcards WHERE plan_id = ? ORDER BY created_at DESC LIMIT 1",
+            (plan["id"],),
         ).fetchone()
 
     profile = get_daily_profile()
     seed = profile["seed"]
     return render_template(
-        "travel.html",
+        "travel_plan.html",
+        plan=plan,
         entries=entries,
         route_cards=route_cards,
         travel_tags=TRAVEL_TAGS,
@@ -1441,7 +1644,9 @@ def owner_logout():
 @require_owner
 def owner_dashboard():
     db = get_db()
+    travel_plans = get_travel_plan_summaries(db, include_inactive=True)
     filters = {
+        "plan_id": sanitize_text(request.args.get("plan_id", "")),
         "date": sanitize_text(request.args.get("date", "")),
         "location": sanitize_text(request.args.get("location", "")),
         "tag": sanitize_text(request.args.get("tag", "")),
@@ -1449,21 +1654,36 @@ def owner_dashboard():
     }
     clauses = []
     params = []
+    selected_plan_id = ""
+    if filters["plan_id"]:
+        try:
+            selected_plan_id = str(int(filters["plan_id"]))
+        except ValueError:
+            selected_plan_id = ""
+    if selected_plan_id:
+        clauses.append("e.plan_id = ?")
+        params.append(selected_plan_id)
     if filters["date"]:
-        clauses.append("entry_date = ?")
+        clauses.append("e.entry_date = ?")
         params.append(filters["date"])
     if filters["location"]:
-        clauses.append("location LIKE ?")
+        clauses.append("e.location LIKE ?")
         params.append(f"%{filters['location']}%")
     if filters["tag"] in TRAVEL_TAGS:
-        clauses.append("tags LIKE ?")
+        clauses.append("e.tags LIKE ?")
         params.append(f"%{filters['tag']}%")
     if filters["mood"] in TRAVEL_MOODS:
-        clauses.append("mood = ?")
+        clauses.append("e.mood = ?")
         params.append(filters["mood"])
     where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
     travel_rows = db.execute(
-        f"SELECT * FROM travel_entries {where} ORDER BY entry_date DESC, created_at DESC LIMIT 120",
+        f"""
+        SELECT e.*, p.title AS plan_title, p.slug AS plan_slug
+        FROM travel_entries e
+        LEFT JOIN travel_plans p ON p.id = e.plan_id
+        {where}
+        ORDER BY e.entry_date DESC, e.created_at DESC LIMIT 120
+        """,
         params,
     ).fetchall()
 
@@ -1471,6 +1691,8 @@ def owner_dashboard():
         "owner_dashboard.html",
         stats=get_owner_stats(db),
         filters=filters,
+        travel_plans=travel_plans,
+        selected_plan_id=selected_plan_id,
         travel_entries=[travel_entry_to_dict(row) for row in travel_rows],
         travel_tags=TRAVEL_TAGS,
         travel_moods=TRAVEL_MOODS,
@@ -1478,11 +1700,97 @@ def owner_dashboard():
         recent_messages=db.execute("SELECT * FROM garden_messages ORDER BY created_at DESC LIMIT 8").fetchall(),
         recent_fortunes=db.execute("SELECT * FROM fortune_draws ORDER BY created_at DESC LIMIT 8").fetchall(),
         recent_cola=db.execute("SELECT * FROM cola_events ORDER BY created_at DESC LIMIT 8").fetchall(),
-        recent_travel=[travel_entry_to_dict(row) for row in db.execute("SELECT * FROM travel_entries ORDER BY created_at DESC LIMIT 8").fetchall()],
-        route_cards=db.execute("SELECT * FROM itinerary_route_cards ORDER BY sort_order, id").fetchall(),
+        recent_travel=[travel_entry_to_dict(row) for row in db.execute(
+            """
+            SELECT e.*, p.title AS plan_title, p.slug AS plan_slug
+            FROM travel_entries e
+            LEFT JOIN travel_plans p ON p.id = e.plan_id
+            ORDER BY e.created_at DESC LIMIT 8
+            """
+        ).fetchall()],
+        route_cards=db.execute(
+            """
+            SELECT r.*, p.title AS plan_title
+            FROM itinerary_route_cards r
+            LEFT JOIN travel_plans p ON p.id = r.plan_id
+            ORDER BY r.sort_order, r.id
+            """
+        ).fetchall(),
         private_notes=db.execute("SELECT * FROM owner_private_notes ORDER BY created_at DESC LIMIT 20").fetchall(),
         surprises=db.execute("SELECT * FROM surprise_messages ORDER BY created_at DESC LIMIT 30").fetchall(),
     )
+
+
+@app.route("/owner/travel-plan/add", methods=["POST"])
+@require_owner
+def owner_add_travel_plan():
+    db = get_db()
+    title = sanitize_text(request.form.get("title", "")) or "新的旅行计划"
+    slug = unique_travel_slug(db, request.form.get("slug") or title)
+    timestamp = now_iso()
+    db.execute(
+        """
+        INSERT INTO travel_plans (
+            slug, title, subtitle, date_range, destination, emoji, status,
+            cover_note, is_active, sort_order, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            slug,
+            title,
+            sanitize_text(request.form.get("subtitle", "")),
+            sanitize_text(request.form.get("date_range", "")),
+            sanitize_text(request.form.get("destination", "")),
+            sanitize_text(request.form.get("emoji", "")) or "🧳",
+            sanitize_text(request.form.get("status", "")) or "planned",
+            sanitize_text(request.form.get("cover_note", "")),
+            1 if request.form.get("is_active") else 0,
+            int(request.form.get("sort_order", "100") or 100),
+            timestamp,
+            timestamp,
+        ),
+    )
+    db.commit()
+    flash("新的旅行计划已创建。", "success")
+    return redirect(url_for("owner_dashboard"))
+
+
+@app.route("/owner/travel-plan/update/<int:item_id>", methods=["POST"])
+@require_owner
+def owner_update_travel_plan(item_id):
+    db = get_db()
+    existing = db.execute("SELECT * FROM travel_plans WHERE id = ?", (item_id,)).fetchone()
+    if not existing:
+        abort(404)
+    title = sanitize_text(request.form.get("title", "")) or "旅行计划"
+    raw_slug = sanitize_text(request.form.get("slug", "")) or existing["slug"] or title
+    slug = unique_travel_slug(db, raw_slug, existing_id=item_id)
+    db.execute(
+        """
+        UPDATE travel_plans
+        SET slug = ?, title = ?, subtitle = ?, date_range = ?, destination = ?,
+            emoji = ?, status = ?, cover_note = ?, is_active = ?, sort_order = ?,
+            updated_at = ?
+        WHERE id = ?
+        """,
+        (
+            slug,
+            title,
+            sanitize_text(request.form.get("subtitle", "")),
+            sanitize_text(request.form.get("date_range", "")),
+            sanitize_text(request.form.get("destination", "")),
+            sanitize_text(request.form.get("emoji", "")) or "🧳",
+            sanitize_text(request.form.get("status", "")) or "planned",
+            sanitize_text(request.form.get("cover_note", "")),
+            1 if request.form.get("is_active") else 0,
+            int(request.form.get("sort_order", "100") or 100),
+            now_iso(),
+            item_id,
+        ),
+    )
+    db.commit()
+    flash("旅行计划已更新。", "success")
+    return redirect(url_for("owner_dashboard", plan_id=item_id))
 
 
 @app.route("/owner/delete/travel/<int:item_id>", methods=["POST"])
@@ -1498,15 +1806,17 @@ def owner_delete_travel(item_id):
 @require_owner
 def owner_add_route():
     db = get_db()
+    plan_id = coerce_plan_id(db, request.form.get("plan_id"))
     timestamp = now_iso()
     db.execute(
         """
         INSERT INTO itinerary_route_cards (
-            date_range, title, location, emoji, vibe, tiny_note, prompt,
+            plan_id, date_range, title, location, emoji, vibe, tiny_note, prompt,
             private_note, surprise_idea, sort_order, is_active, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
+            plan_id,
             sanitize_text(request.form.get("date_range", "")),
             sanitize_text(request.form.get("title", "")) or "新的路线卡片",
             sanitize_text(request.form.get("location", "")),
@@ -1524,22 +1834,24 @@ def owner_add_route():
     )
     db.commit()
     flash("路线卡片已新增。", "success")
-    return redirect(url_for("owner_dashboard"))
+    return redirect(url_for("owner_dashboard", plan_id=plan_id))
 
 
 @app.route("/owner/route/update/<int:item_id>", methods=["POST"])
 @require_owner
 def owner_update_route(item_id):
     db = get_db()
+    plan_id = coerce_plan_id(db, request.form.get("plan_id"))
     db.execute(
         """
         UPDATE itinerary_route_cards
-        SET date_range = ?, title = ?, location = ?, emoji = ?, vibe = ?,
+        SET plan_id = ?, date_range = ?, title = ?, location = ?, emoji = ?, vibe = ?,
             tiny_note = ?, prompt = ?, private_note = ?, surprise_idea = ?,
             sort_order = ?, is_active = ?, updated_at = ?
         WHERE id = ?
         """,
         (
+            plan_id,
             sanitize_text(request.form.get("date_range", "")),
             sanitize_text(request.form.get("title", "")) or "路线卡片",
             sanitize_text(request.form.get("location", "")),
@@ -1557,7 +1869,7 @@ def owner_update_route(item_id):
     )
     db.commit()
     flash("路线卡片已更新。", "success")
-    return redirect(url_for("owner_dashboard"))
+    return redirect(url_for("owner_dashboard", plan_id=plan_id))
 
 
 @app.route("/owner/route/delete/<int:item_id>", methods=["POST"])
@@ -1665,6 +1977,7 @@ def owner_export_travel():
     db = get_db()
     payload = {
         "exported_at": now_iso(),
+        "travel_plans": rows_as_dicts(db.execute("SELECT * FROM travel_plans ORDER BY sort_order, id").fetchall()),
         "travel_entries": rows_as_dicts(db.execute("SELECT * FROM travel_entries ORDER BY entry_date DESC, created_at DESC").fetchall()),
         "travel_postcards": rows_as_dicts(db.execute("SELECT * FROM travel_postcards ORDER BY created_at DESC").fetchall()),
         "route_cards": rows_as_dicts(db.execute("SELECT * FROM itinerary_route_cards ORDER BY sort_order, id").fetchall()),
