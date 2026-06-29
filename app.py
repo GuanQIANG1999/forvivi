@@ -67,6 +67,7 @@ VIVI_FALLBACK_USERNAME = "vivichen"
 VIVI_FALLBACK_PASSWORD = "vivi_guan"
 OWNER_FALLBACK_USERNAME = "guan"
 OWNER_FALLBACK_PASSWORD = "guan-local-owner"
+DEV_SECRET_KEY = "dev-forvivi-change-this-secret"
 PROTECTED_ENDPOINTS = {
     "index",
     "checkin",
@@ -79,12 +80,35 @@ PROTECTED_ENDPOINTS = {
     "history",
 }
 
+
+def is_production_like():
+    return bool(
+        os.environ.get("RENDER")
+        or os.environ.get("RAILWAY_ENVIRONMENT")
+        or os.environ.get("PORT")
+        or os.environ.get("APP_ENV", "").lower() == "production"
+    )
+
+
+def get_secret_key():
+    configured = os.environ.get("SECRET_KEY")
+    if configured:
+        return configured
+    if is_production_like():
+        raise RuntimeError("SECRET_KEY is required in production.")
+    return DEV_SECRET_KEY
+
+
 app = Flask(__name__, instance_relative_config=True)
 app.config.update(
-    SECRET_KEY=os.environ.get("SECRET_KEY", "dev-forvivi-change-this-secret"),
-    DATABASE=str(Path(app.instance_path) / "forvivi.sqlite3"),
+    SECRET_KEY=get_secret_key(),
+    DATABASE=os.environ.get(
+        "DATABASE_PATH",
+        str(Path(app.instance_path) / "forvivi.sqlite3"),
+    ),
 )
 Path(app.instance_path).mkdir(parents=True, exist_ok=True)
+Path(app.config["DATABASE"]).parent.mkdir(parents=True, exist_ok=True)
 
 
 def get_db():
@@ -561,15 +585,6 @@ def row_to_fortune(row):
     }
 
 
-def is_production_like():
-    return bool(
-        os.environ.get("RENDER")
-        or os.environ.get("RAILWAY_ENVIRONMENT")
-        or os.environ.get("PORT")
-        or os.environ.get("APP_ENV", "").lower() == "production"
-    )
-
-
 def get_admin_password():
     configured = os.environ.get("ADMIN_PASSWORD")
     if configured:
@@ -580,10 +595,13 @@ def get_admin_password():
 
 
 def get_vivi_credentials():
-    return (
-        os.environ.get("VIVI_USERNAME", VIVI_FALLBACK_USERNAME),
-        os.environ.get("VIVI_PASSWORD", VIVI_FALLBACK_PASSWORD),
-    )
+    username = os.environ.get("VIVI_USERNAME", VIVI_FALLBACK_USERNAME)
+    password = os.environ.get("VIVI_PASSWORD")
+    if password:
+        return username, password, False
+    if is_production_like():
+        return username, None, False
+    return username, VIVI_FALLBACK_PASSWORD, True
 
 
 def get_owner_credentials():
@@ -945,7 +963,10 @@ def login():
 
     next_url = safe_next_url(request.values.get("next"))
     if request.method == "POST":
-        expected_username, expected_password = get_vivi_credentials()
+        expected_username, expected_password, _fallback_enabled = get_vivi_credentials()
+        if not expected_password:
+            flash("生产环境缺少 VIVI_PASSWORD，Vivi 小宇宙暂时关闭。", "error")
+            return redirect(url_for("login", next=next_url))
         username = request.form.get("username", "")
         password = request.form.get("password", "")
         if hmac.compare_digest(username, expected_username) and hmac.compare_digest(

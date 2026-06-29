@@ -6,9 +6,9 @@ For Vivi is a private, mobile-first romantic daily companion website for Vivi an
 
 - Private Vivi login for the public gift pages.
 - Daily dashboard, check-in, fortune, Cola Corner, Message Garden, and Vivi 的小盒子.
-- New Travel Journal at `/travel` for text/emoji-only Costa Rica / Panama / Caribbean memories.
+- Plan-based Travel section: `/travel` lists trips, and each `/travel/<plan-slug>` keeps its own route cards, journal entries, and postcards.
 - High-level travel route cards only: no booking numbers, exact accommodation contact details, private emails, phone numbers, or sensitive itinerary records in public UI.
-- Owner-only dashboard at `/owner/dashboard` for Guan to manage travel entries, route cards, private notes, surprises, and exports.
+- Owner-only dashboard at `/owner/dashboard` for Guan to manage travel plans, travel entries, route cards, private notes, surprises, and exports.
 - Existing admin dashboard remains separate at `/admin/login`.
 
 ## Local Setup
@@ -24,7 +24,7 @@ Open `http://127.0.0.1:5000`.
 
 ## Public Login
 
-The public pages `/`, `/checkin`, `/fortune`, `/cola`, `/garden`, `/box`, and `/travel` redirect to `/login` until Vivi signs in.
+The public pages `/`, `/checkin`, `/fortune`, `/cola`, `/garden`, `/box`, `/history`, `/travel`, and `/travel/<plan-slug>` redirect to `/login` until Vivi signs in.
 
 Local fallback credentials:
 
@@ -34,6 +34,8 @@ password: vivi_guan
 ```
 
 Set production values with environment variables instead of relying on fallbacks.
+
+In production-like environments, `SECRET_KEY` and `VIVI_PASSWORD` must be set. The local fallback password is intentionally disabled on hosted deployments.
 
 ## Owner Dashboard
 
@@ -55,9 +57,10 @@ Set `OWNER_PASSWORD` in production. If `OWNER_PASSWORD` is missing in a producti
 Owner dashboard can:
 
 - View overview stats and recent activity.
+- Add/edit travel plans.
 - View/filter/delete travel entries.
 - Export all data, travel data, or message data as JSON.
-- Add/edit/delete high-level route cards.
+- Add/edit/delete high-level route cards for each travel plan.
 - Add Guan-only private notes that never appear publicly.
 - Create hidden surprise messages for `/travel` or `/box`.
 
@@ -71,6 +74,7 @@ There is no owner dashboard link in the normal public UI.
 - `OWNER_USERNAME`: username for Guan's owner dashboard.
 - `OWNER_PASSWORD`: password for Guan's owner dashboard.
 - `ADMIN_PASSWORD`: password for `/admin/login`.
+- `DATABASE_PATH`: optional SQLite path. Use this with a Render persistent disk, for example `/var/data/forvivi.sqlite3`.
 - `PORT`: used automatically by Render/Railway and respected by `python app.py`.
 - `APP_ENV=production`: optional explicit production marker.
 
@@ -114,7 +118,7 @@ pip install -r requirements.txt
 Start command:
 
 ```bash
-gunicorn app:app
+gunicorn app:app --bind 0.0.0.0:$PORT
 ```
 
 Set:
@@ -129,12 +133,22 @@ ADMIN_PASSWORD=your-admin-password
 APP_ENV=production
 ```
 
+For long-lived check-ins and travel memories on Render, add a persistent disk and set:
+
+```bash
+DATABASE_PATH=/var/data/forvivi.sqlite3
+```
+
+Without a persistent disk, Render's local filesystem can reset on deploys/restarts, so SQLite data may disappear. Use the owner JSON exports as an extra backup.
+
+Photo uploads are intentionally not part of the launch version. Local uploads on Render need persistent storage or an external object store, and they add privacy/security/compression work. If photos become important later, prefer Cloudinary/S3-style storage or a private album link flow instead of storing raw uploads in the app container.
+
 ## Railway Deployment
 
 Use the same start command:
 
 ```bash
-gunicorn app:app
+gunicorn app:app --bind 0.0.0.0:$PORT
 ```
 
 Add the same environment variables. Railway provides `PORT` automatically.
@@ -145,6 +159,6 @@ For Render or Railway, add the custom domain in the service settings, then creat
 
 ## SQLite Persistence Notes
 
-The database is stored in `instance/forvivi.sqlite3`.
+By default, the database is stored in `instance/forvivi.sqlite3`. In production, set `DATABASE_PATH` if the database should live on mounted persistent storage.
 
 On free or ephemeral hosting, local SQLite files may be reset during redeploys or restarts unless the platform provides persistent disk/volume storage. For a long-lived gift site, add persistent storage or periodically use the owner/admin JSON exports.
