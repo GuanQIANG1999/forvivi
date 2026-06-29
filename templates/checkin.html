@@ -5,7 +5,7 @@
 <section class="page-hero compact-hero">
   <p class="eyebrow">Mood Check</p>
   <h1>今日打卡</h1>
-  <p>把今天的心情放下来一点，这里会替 Vivi 轻轻收好。</p>
+  <p>把今天的心情放下来一点；温哥华时间每天 00:00 会开新的一页。</p>
 </section>
 
 <section class="stats-row">
@@ -77,6 +77,7 @@
   <div class="section-heading">
     <p class="eyebrow">Recent</p>
     <h2>最近 7 次心情</h2>
+    <a class="section-link" href="{{ url_for('history') }}#checkins">全部历史</a>
   </div>
   {% if recent_checkins %}
     <div class="mood-timeline">

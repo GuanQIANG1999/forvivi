@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% block title %}历史记录 · For Vivi{% endblock %}
+
+{% block content %}
+<section class="page-hero compact-hero history-hero">
+  <p class="eyebrow">Memory Archive</p>
+  <h1>Vivi 的历史记录</h1>
+  <p>以温哥华时间每天 00:00 开新的一页；以前的打卡、抽签和心情都会留在这里。</p>
+</section>
+
+<section class="stats-row history-stats">
+  <article class="memory-item"><strong>{{ stats.total_checkins }}</strong><span>心情打卡</span></article>
+  <article class="memory-item"><strong>{{ stats.total_messages }}</strong><span>花园纸条</span></article>
+  <article class="memory-item"><strong>{{ stats.streak }}</strong><span>连续天数</span></article>
+</section>
+
+<nav class="history-tabs" aria-label="历史记录分类">
+  <a href="#checkins">打卡</a>
+  <a href="#fortunes">抽签</a>
+  <a href="#garden">花园</a>
+  <a href="#cola">可乐</a>
+  <a href="#travel">旅行</a>
+</nav>
+
+<section class="history-section" id="checkins">
+  <div class="section-heading">
+    <p class="eyebrow">Mood</p>
+    <h2>心情打卡</h2>
+  </div>
+  {% if checkins %}
+    <div class="full-history-list">
+      {% for item in checkins %}
+        <article class="history-record-card glass-card">
+          <div class="record-kicker">
+            <span>{{ moods[item["mood"]].emoji if item["mood"] in moods else "♡" }} {{ item["created_at"]|friendly_datetime }}</span>
+            <strong>{{ "♥" * item["energy"] }}</strong>
+          </div>
+          <h3>{{ item["mood_label"] }}</h3>
+          {% if item["note"] %}<p>{{ item["note"] }}</p>{% endif %}
+          {% if item["promise"] %}<small>给自己的话：{{ item["promise"] }}</small>{% endif %}
+          {% if item["mini_action"] %}<small>{{ item["mini_action"] }}</small>{% endif %}
+        </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="empty-state">第一份心情还在等 Vivi 写下。</div>
+  {% endif %}
+</section>
+
+<section class="history-section" id="fortunes">
+  <div class="section-heading">
+    <p class="eyebrow">Lucky</p>
+    <h2>抽签记录</h2>
+  </div>
+  {% if fortunes %}
+    <div class="history-grid">
+      {% for item in fortunes %}
+        <article class="history-card glass-card {{ rarity_meta[item.rarity].class }}">
+          <span>{{ item.created_at|friendly_datetime }} · {{ rarity_meta[item.rarity].label }}</span>
+          <strong>{{ item.title }}</strong>
+          <small>{{ item.main }}</small>
+        </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="empty-state">第一张签还在等 Vivi 抽出来。</div>
+  {% endif %}
+</section>
+
+<section class="history-section" id="garden">
+  <div class="section-heading">
+    <p class="eyebrow">Garden</p>
+    <h2>心情花园</h2>
+  </div>
+  {% if messages %}
+    <div class="full-history-list">
+      {% for item in messages %}
+        <article class="history-record-card glass-card">
+          <div class="record-kicker">
+            <span>{{ item["created_at"]|friendly_datetime }}</span>
+            <strong>{{ item["tag"] }}</strong>
+          </div>
+          <p>{{ item["content"] }}</p>
+          {% if item["response"] %}<small>{{ item["response"] }}</small>{% endif %}
+        </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="empty-state">花园里还没有纸条。</div>
+  {% endif %}
+</section>
+
+<section class="history-section" id="cola">
+  <div class="section-heading">
+    <p class="eyebrow">Cola</p>
+    <h2>可乐互动</h2>
+  </div>
+  {% if cola_events %}
+    <div class="history-grid">
+      {% for item in cola_events %}
+        <article class="history-card glass-card {% if item['rarity'] == 'super_rare' %}super-rare-response{% elif item['rarity'] == 'rare' %}rare-response{% endif %}">
+          <span>{{ item["created_at"]|friendly_datetime }} · {{ item["action"] }}</span>
+          <strong>{{ item["response"] }}</strong>
+          <small>{{ item["rarity"] }}</small>
+        </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="empty-state">可乐还在等第一下互动。</div>
+  {% endif %}
+</section>
+
+<section class="history-section" id="travel">
+  <div class="section-heading">
+    <p class="eyebrow">Travel</p>
+    <h2>旅行手帐</h2>
+  </div>
+  {% if travel_entries %}
+    <div class="full-history-list">
+      {% for entry in travel_entries %}
+        <article class="history-record-card glass-card">
+          <div class="record-kicker">
+            <span>{{ entry.entry_date }} · {{ entry.location }}</span>
+            <strong>{{ entry.mood_label }}</strong>
+          </div>
+          <p>{{ entry.content }}</p>
+          {% if entry.highlight %}<small>高光：{{ entry.highlight }}</small>{% endif %}
+          {% if entry.tags %}
+            <div class="history-chip-row">
+              {% for tag in entry.tags %}
+                <span class="history-chip">{{ tag }}</span>
+              {% endfor %}
+            </div>
+          {% endif %}
+        </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="empty-state">旅行手帐还没有开始写。</div>
+  {% endif %}
+</section>
+{% endblock %}

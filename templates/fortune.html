@@ -5,7 +5,7 @@
 <section class="page-hero fortune-hero">
   <p class="eyebrow">Lucky Card</p>
   <h1>今日抽签</h1>
-  <p>让好运、可乐、春日小路和宇宙一起偷偷偏心 Vivi。</p>
+  <p>让好运、可乐、春日小路和宇宙一起偷偷偏心 Vivi；温哥华时间每天 00:00 更新今日签。</p>
 </section>
 
 <form class="draw-form" method="post" data-fortune-form>
@@ -43,6 +43,7 @@
   <div class="section-heading">
     <p class="eyebrow">History</p>
     <h2>最近 5 张签</h2>
+    <a class="section-link" href="{{ url_for('history') }}#fortunes">全部历史</a>
   </div>
   {% if history %}
     <div class="history-grid">

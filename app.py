@@ -7,6 +7,7 @@ import sqlite3
 from datetime import date, datetime, time, timedelta
 from functools import wraps
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from flask import (
     Flask,
@@ -59,12 +60,13 @@ from content import (
 
 BASE_DIR = Path(__file__).resolve().parent
 CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+APP_TIMEZONE = ZoneInfo("America/Vancouver")
 ADMIN_FALLBACK_PASSWORD = "forvivi-local-admin"
 VIVI_FALLBACK_USERNAME = "vivichen"
 VIVI_FALLBACK_PASSWORD = "vivi_guan"
 OWNER_FALLBACK_USERNAME = "guan"
 OWNER_FALLBACK_PASSWORD = "guan-local-owner"
-PROTECTED_ENDPOINTS = {"index", "checkin", "fortune", "cola", "garden", "box", "travel"}
+PROTECTED_ENDPOINTS = {"index", "checkin", "fortune", "cola", "garden", "box", "travel", "history"}
 
 app = Flask(__name__, instance_relative_config=True)
 app.config.update(
@@ -255,18 +257,26 @@ def seed_default_route_cards(db):
         )
 
 
+def now_vancouver():
+    return datetime.now(APP_TIMEZONE).replace(microsecond=0)
+
+
+def today_vancouver():
+    return now_vancouver().date()
+
+
 def now_iso():
-    return datetime.now().replace(microsecond=0).isoformat()
+    return now_vancouver().replace(tzinfo=None).isoformat()
 
 
 def today_range():
-    start = datetime.combine(date.today(), time.min)
+    start = datetime.combine(today_vancouver(), time.min)
     end = start + timedelta(days=1)
     return start.isoformat(), end.isoformat()
 
 
 def get_daily_seed(day=None):
-    day_key = (day or date.today()).isoformat()
+    day_key = (day or today_vancouver()).isoformat()
     return sum((index + 1) * ord(char) for index, char in enumerate(day_key))
 
 
@@ -277,7 +287,7 @@ def random_choice_by_seed(items, seed, salt=0):
 
 
 def get_time_greeting():
-    hour = datetime.now().hour
+    hour = now_vancouver().hour
     if 5 <= hour < 11:
         return "早安 Vivi，今天也要被温柔对待"
     if 11 <= hour < 17:
@@ -288,10 +298,10 @@ def get_time_greeting():
 
 
 def get_daily_profile(day=None):
-    current_day = day or date.today()
+    current_day = day or today_vancouver()
     seed = get_daily_seed(current_day)
     warmth = 55 + (seed % 46)
-    hour = datetime.now().hour
+    hour = now_vancouver().hour
     if 5 <= hour < 11:
         ambience = "morning"
     elif 11 <= hour < 17:
@@ -341,7 +351,7 @@ def calculate_streak(db=None):
         return 0
 
     days = [date.fromisoformat(row["day"]) for row in rows]
-    today = date.today()
+    today = today_vancouver()
     if days[0] == today:
         expected = today
     elif days[0] == today - timedelta(days=1):
@@ -608,7 +618,7 @@ def generate_travel_postcard(location=""):
 
 
 def get_active_surprises(target_page):
-    today_key = date.today().isoformat()
+    today_key = today_vancouver().isoformat()
     return get_db().execute(
         """
         SELECT * FROM surprise_messages
@@ -754,7 +764,7 @@ def inject_globals():
         "admin_logged_in": session.get("admin_logged_in", False),
         "vivi_logged_in": session.get("vivi_logged_in", False),
         "rarity_meta": RARITY_META,
-        "current_year": datetime.now().year,
+        "current_year": now_vancouver().year,
     }
 
 
@@ -857,6 +867,12 @@ def index():
             "title": "Vivi 的小盒子",
             "text": "夸夸、奖励和摆烂许可",
             "icon": "🎁",
+        },
+        {
+            "endpoint": "history",
+            "title": "Vivi 的历史记录",
+            "text": "打卡、抽签和心情都在这里",
+            "icon": "📖",
         },
     ]
     return render_template(
@@ -966,6 +982,37 @@ def fortune():
         card=row_to_fortune(today_card_row),
         history=[row_to_fortune(row) for row in history],
         drawn=request.args.get("drawn") == "1",
+    )
+
+
+@app.route("/history")
+def history():
+    db = get_db()
+    checkins = db.execute(
+        "SELECT * FROM checkins ORDER BY created_at DESC LIMIT 80"
+    ).fetchall()
+    fortunes = db.execute(
+        "SELECT * FROM fortune_draws ORDER BY created_at DESC LIMIT 50"
+    ).fetchall()
+    messages = db.execute(
+        "SELECT * FROM garden_messages ORDER BY created_at DESC LIMIT 60"
+    ).fetchall()
+    cola_events = db.execute(
+        "SELECT * FROM cola_events ORDER BY created_at DESC LIMIT 60"
+    ).fetchall()
+    travel_entries = db.execute(
+        "SELECT * FROM travel_entries ORDER BY entry_date DESC, created_at DESC LIMIT 60"
+    ).fetchall()
+    return render_template(
+        "history.html",
+        stats=get_stats(db),
+        checkins=checkins,
+        fortunes=[row_to_fortune(row) for row in fortunes],
+        messages=messages,
+        cola_events=cola_events,
+        travel_entries=[travel_entry_to_dict(row) for row in travel_entries],
+        moods=MOODS,
+        garden_tags=GARDEN_TAGS,
     )
 
 
@@ -1084,7 +1131,7 @@ def travel():
             flash("今日旅行明信片已经生成。", "success")
             return redirect(url_for("travel", postcard="1"))
 
-        entry_date = sanitize_text(request.form.get("entry_date", "")) or date.today().isoformat()
+        entry_date = sanitize_text(request.form.get("entry_date", "")) or today_vancouver().isoformat()
         location = sanitize_text(request.form.get("location", ""))
         mood_key = request.form.get("mood", "")
         weather = sanitize_text(request.form.get("weather", ""))
