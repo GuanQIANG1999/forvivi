@@ -159,6 +159,32 @@ function setupColaActions() {
   });
 }
 
+function setupTravelPrompts() {
+  const button = qs("[data-travel-prompt-button]");
+  const output = qs("[data-travel-prompt-output]");
+  if (!button || !output) return;
+
+  let prompts = [];
+  try {
+    prompts = JSON.parse(button.dataset.prompts || "[]");
+  } catch (_error) {
+    prompts = [];
+  }
+
+  button.addEventListener("click", () => {
+    const prompt = pickRandom(prompts);
+    if (!prompt) return;
+    output.textContent = prompt;
+    output.animate(
+      [
+        { transform: "translateY(6px)", opacity: 0 },
+        { transform: "translateY(0)", opacity: 1 },
+      ],
+      { duration: 220, easing: "ease-out" }
+    );
+  });
+}
+
 function setupTapFeedback() {
   qsa("button, .entry-card, .bottom-nav-item").forEach((item) => {
     item.addEventListener("pointerdown", () => item.classList.add("is-pressing"));
@@ -175,5 +201,6 @@ document.addEventListener("DOMContentLoaded", () => {
   setupRandomCards();
   setupHeartButton();
   setupColaActions();
+  setupTravelPrompts();
   setupTapFeedback();
 });

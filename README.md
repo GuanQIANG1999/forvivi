@@ -4,14 +4,12 @@ For Vivi is a private, mobile-first romantic daily companion website for Vivi an
 
 ## Features
 
-- Site-wide private login for the public gift pages.
-- Daily Home Dashboard with date, time-based greeting, lucky color, snack, tiny task, Cola message, outdoor moment, sunlight value, and 今日温柔值.
-- Daily check-in with 24 moods, energy level, personal note, tiny promise, fresh mood replies, mini-actions, streaks, and recent timeline.
-- Fortune system with 250+ built-in cards, rarity levels from N to UR/Hidden, lucky details, redraw animation, saved draws, and history.
-- Cola Corner with a cozy animated CSS cat scene, 10 interaction types, 30 responses per action, rare/super-rare replies, counters, and event history.
-- Message Garden with 16 categories, colored note cards, filters, message bottle, and future letters.
-- Vivi 的小盒子 with praise, tiny tasks, healing sentences, rewards, outdoor mini cards, heart-button secret, certificates, and recent collection.
-- Separate password-protected admin dashboard with stats, deletes, recent records, and JSON export.
+- Private Vivi login for the public gift pages.
+- Daily dashboard, check-in, fortune, Cola Corner, Message Garden, and Vivi 的小盒子.
+- New Travel Journal at `/travel` for text/emoji-only Costa Rica / Panama / Caribbean memories.
+- High-level travel route cards only: no booking numbers, exact accommodation contact details, private emails, phone numbers, or sensitive itinerary records in public UI.
+- Owner-only dashboard at `/owner/dashboard` for Guan to manage travel entries, route cards, private notes, surprises, and exports.
+- Existing admin dashboard remains separate at `/admin/login`.
 
 ## Local Setup
 
@@ -26,7 +24,7 @@ Open `http://127.0.0.1:5000`.
 
 ## Public Login
 
-The public pages `/`, `/checkin`, `/fortune`, `/cola`, `/garden`, and `/box` redirect to `/login` until Vivi signs in.
+The public pages `/`, `/checkin`, `/fortune`, `/cola`, `/garden`, `/box`, and `/travel` redirect to `/login` until Vivi signs in.
 
 Local fallback credentials:
 
@@ -35,29 +33,60 @@ username: vivichen
 password: vivi_guan
 ```
 
-Set these environment variables in production instead of relying on fallbacks:
+Set production values with environment variables instead of relying on fallbacks.
 
-```bash
-VIVI_USERNAME=vivichen
-VIVI_PASSWORD=replace-with-private-password
+## Owner Dashboard
+
+Owner login:
+
+```text
+/owner/login
 ```
 
-Never commit a real `.env` file. Use `.env.example` as the template.
+Local fallback:
+
+```text
+username: guan
+password: guan-local-owner
+```
+
+Set `OWNER_PASSWORD` in production. If `OWNER_PASSWORD` is missing in a production-like environment, owner login is disabled.
+
+Owner dashboard can:
+
+- View overview stats and recent activity.
+- View/filter/delete travel entries.
+- Export all data, travel data, or message data as JSON.
+- Add/edit/delete high-level route cards.
+- Add Guan-only private notes that never appear publicly.
+- Create hidden surprise messages for `/travel` or `/box`.
+
+There is no owner dashboard link in the normal public UI.
 
 ## Environment Variables
 
-- `SECRET_KEY`: required for production sessions. Use a long random value.
+- `SECRET_KEY`: required for production sessions.
 - `VIVI_USERNAME`: username for the public gift login.
 - `VIVI_PASSWORD`: password for the public gift login.
+- `OWNER_USERNAME`: username for Guan's owner dashboard.
+- `OWNER_PASSWORD`: password for Guan's owner dashboard.
 - `ADMIN_PASSWORD`: password for `/admin/login`.
 - `PORT`: used automatically by Render/Railway and respected by `python app.py`.
 - `APP_ENV=production`: optional explicit production marker.
 
-Local development fallback:
+Never commit a real `.env` file. Use `.env.example` as the template.
 
-- If `VIVI_USERNAME` / `VIVI_PASSWORD` are missing, the app uses `vivichen` / `vivi_guan`.
-- If no production-like environment is detected and `ADMIN_PASSWORD` is missing, admin login uses `forvivi-local-admin`.
-- In production-like environments, missing `ADMIN_PASSWORD` disables admin login.
+## Travel Privacy Notes
+
+Public travel pages should stay high-level and safe:
+
+- Do not add passport-like info.
+- Do not add booking confirmation numbers.
+- Do not add phone numbers or private emails.
+- Do not add exact accommodation contact details.
+- Do not paste raw itinerary exports into public templates.
+
+Use `/owner/dashboard` for Guan-only private notes and surprise ideas.
 
 ## Checks
 
@@ -65,109 +94,57 @@ Local development fallback:
 python -m py_compile app.py content.py
 ```
 
-Optional route smoke test after starting the server:
+Useful route checks:
 
 ```bash
 curl -I http://127.0.0.1:5000/login
-curl -I http://127.0.0.1:5000/
-curl -I http://127.0.0.1:5000/checkin
-curl -I http://127.0.0.1:5000/fortune
-curl -I http://127.0.0.1:5000/cola
-curl -I http://127.0.0.1:5000/garden
-curl -I http://127.0.0.1:5000/box
-```
-
-## GitHub Setup
-
-If GitHub CLI is available:
-
-```bash
-gh auth login
-gh repo create forvivi --private --source . --remote origin --push
-```
-
-If the repo already exists:
-
-```bash
-git remote add origin https://github.com/YOUR_USERNAME/forvivi.git
-git branch -M main
-git push -u origin main
+curl -I http://127.0.0.1:5000/travel
+curl -I http://127.0.0.1:5000/owner/login
+curl -I http://127.0.0.1:5000/owner/dashboard
 ```
 
 ## Render Deployment
 
-1. Push this repo to GitHub.
-2. In Render, create a new Web Service from the repo.
-3. Build command:
+Build command:
 
 ```bash
 pip install -r requirements.txt
 ```
 
-4. Start command:
+Start command:
 
 ```bash
 gunicorn app:app
 ```
 
-5. Add environment variables:
+Set:
 
 ```bash
 SECRET_KEY=your-long-random-secret
 VIVI_USERNAME=vivichen
 VIVI_PASSWORD=your-private-vivi-password
+OWNER_USERNAME=guan
+OWNER_PASSWORD=your-private-owner-password
 ADMIN_PASSWORD=your-admin-password
 APP_ENV=production
 ```
 
 ## Railway Deployment
 
-1. Push this repo to GitHub.
-2. Create a new Railway project from the repo.
-3. Set start command:
+Use the same start command:
 
 ```bash
 gunicorn app:app
 ```
 
-4. Add `SECRET_KEY`, `VIVI_USERNAME`, `VIVI_PASSWORD`, `ADMIN_PASSWORD`, and `APP_ENV=production`.
-
-Railway provides `PORT` automatically.
+Add the same environment variables. Railway provides `PORT` automatically.
 
 ## Custom Domain DNS
 
-For Render:
-
-1. Add your domain in the Render service settings.
-2. For a root domain, add the DNS records Render shows, often an A/ALIAS/ANAME target depending on your DNS provider.
-3. For a subdomain like `vivi.example.com`, add a CNAME to the Render hostname.
-4. Wait for DNS propagation and Render certificate provisioning.
-
-For Railway:
-
-1. Add the custom domain in Railway service settings.
-2. Add the CNAME or root-domain record Railway provides.
-3. Wait for DNS propagation and certificate provisioning.
-
-## Admin
-
-Visit `/admin/login`.
-
-Admin can:
-
-- View full stats.
-- View recent check-ins, garden messages, fortune draws, and Cola interactions.
-- Delete records.
-- Export saved data as JSON at `/admin/export`.
+For Render or Railway, add the custom domain in the service settings, then create the DNS record the platform provides. Use CNAME for subdomains and the platform-recommended A/ALIAS/ANAME record for root domains.
 
 ## SQLite Persistence Notes
 
 The database is stored in `instance/forvivi.sqlite3`.
 
-On free or ephemeral hosting, local SQLite files may be reset during redeploys or restarts unless the platform provides persistent disk/volume storage. For a long-lived gift site, add persistent storage or periodically use the admin JSON export.
-
-## Suggested Next Improvements
-
-- Add a simple backup job for SQLite exports.
-- Add a calendar-style mood visualization.
-- Add optional deployment storage configuration for Render persistent disks or Railway volumes.
+On free or ephemeral hosting, local SQLite files may be reset during redeploys or restarts unless the platform provides persistent disk/volume storage. For a long-lived gift site, add persistent storage or periodically use the owner/admin JSON exports.

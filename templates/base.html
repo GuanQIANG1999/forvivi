@@ -14,7 +14,7 @@
     <span></span><span></span><span></span><span></span><span></span>
   </div>
 
-  {% if request.endpoint != "login" %}
+  {% if request.endpoint not in ["login", "owner_login", "owner_dashboard"] %}
     <header class="topbar">
       <a class="brand-mark" href="{{ url_for('index') }}" aria-label="For Vivi Home">
         <span class="brand-dot"></span>
@@ -47,7 +47,7 @@
     {% block content %}{% endblock %}
   </main>
 
-  {% if request.endpoint != "login" %}
+  {% if request.endpoint not in ["login", "owner_login", "owner_dashboard"] %}
     <nav class="bottom-nav" aria-label="主导航">
       {% for item in nav_items %}
         <a class="bottom-nav-item {% if request.endpoint == item.endpoint %}is-active{% endif %}"

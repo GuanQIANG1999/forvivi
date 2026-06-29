@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Guan 控制台 · For Vivi{% endblock %}
+
+{% block content %}
+<section class="owner-login-stage">
+  <article class="owner-login-card glass-card">
+    <p class="eyebrow">Owner Only</p>
+    <h1>Guan 控制台</h1>
+    <p>这里是私密管理入口，不会出现在 Vivi 的公开导航里。</p>
+    {% if fallback_enabled %}
+      <div class="soft-warning">本地开发临时 owner 密码：guan-local-owner。上线请设置 OWNER_PASSWORD。</div>
+    {% endif %}
+    <form method="post" class="login-form">
+      <label class="field-label">
+        Owner 名字
+        <input type="text" name="username" autocomplete="username" required placeholder="guan">
+      </label>
+      <label class="field-label">
+        控制台暗号
+        <input type="password" name="password" autocomplete="current-password" required>
+      </label>
+      <button class="primary-button" type="submit">进入控制台</button>
+    </form>
+  </article>
+</section>
+{% endblock %}

@@ -23,6 +23,7 @@ from flask import (
 from content import (
     BOX_HEART_MESSAGES,
     BOX_CERTIFICATES,
+    COLA_TRAVEL_COMMENTS,
     COLA_ACTIONS,
     COLA_DAILY_MESSAGES,
     COLA_STATUSES,
@@ -44,6 +45,15 @@ from content import (
     PRAISE_SENTENCES,
     RARITY_META,
     REWARDS,
+    ROUTE_GENTLE_MESSAGES,
+    TRAVEL_BRAVE_PRAISE,
+    TRAVEL_MOODS,
+    TRAVEL_POSTCARDS,
+    TRAVEL_PROMPTS,
+    TRAVEL_ROUTE_CARDS,
+    TRAVEL_SAFETY_REMINDERS,
+    TRAVEL_TAGS,
+    TROPICAL_COPY_SNIPPETS,
     WALK_REASONS,
 )
 
@@ -52,7 +62,9 @@ CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 ADMIN_FALLBACK_PASSWORD = "forvivi-local-admin"
 VIVI_FALLBACK_USERNAME = "vivichen"
 VIVI_FALLBACK_PASSWORD = "vivi_guan"
-PROTECTED_ENDPOINTS = {"index", "checkin", "fortune", "cola", "garden", "box"}
+OWNER_FALLBACK_USERNAME = "guan"
+OWNER_FALLBACK_PASSWORD = "guan-local-owner"
+PROTECTED_ENDPOINTS = {"index", "checkin", "fortune", "cola", "garden", "box", "travel"}
 
 app = Flask(__name__, instance_relative_config=True)
 app.config.update(
@@ -140,6 +152,68 @@ def init_db():
             content TEXT NOT NULL,
             created_at TEXT NOT NULL
         );
+
+        CREATE TABLE IF NOT EXISTS travel_entries (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            entry_date TEXT NOT NULL,
+            location TEXT NOT NULL,
+            mood TEXT NOT NULL,
+            mood_label TEXT NOT NULL,
+            weather TEXT NOT NULL DEFAULT '',
+            energy INTEGER NOT NULL DEFAULT 3,
+            tags TEXT NOT NULL DEFAULT '[]',
+            content TEXT NOT NULL,
+            highlight TEXT NOT NULL DEFAULT '',
+            difficulty TEXT NOT NULL DEFAULT '',
+            remember_text TEXT NOT NULL DEFAULT '',
+            cola_reply TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS travel_postcards (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            title TEXT NOT NULL,
+            location TEXT NOT NULL DEFAULT '',
+            content TEXT NOT NULL,
+            cola_comment TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS itinerary_route_cards (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            date_range TEXT NOT NULL DEFAULT '',
+            title TEXT NOT NULL,
+            location TEXT NOT NULL DEFAULT '',
+            emoji TEXT NOT NULL DEFAULT '📍',
+            vibe TEXT NOT NULL DEFAULT '',
+            tiny_note TEXT NOT NULL DEFAULT '',
+            prompt TEXT NOT NULL DEFAULT '',
+            private_note TEXT NOT NULL DEFAULT '',
+            surprise_idea TEXT NOT NULL DEFAULT '',
+            sort_order INTEGER NOT NULL DEFAULT 100,
+            is_active INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS owner_private_notes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            title TEXT NOT NULL,
+            content TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS surprise_messages (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            title TEXT NOT NULL,
+            content TEXT NOT NULL,
+            unlock_date TEXT NOT NULL DEFAULT '',
+            target_page TEXT NOT NULL DEFAULT 'travel',
+            is_active INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
         """
     )
     _ensure_column(db, "checkins", "energy", "INTEGER NOT NULL DEFAULT 3")
@@ -149,7 +223,36 @@ def init_db():
     _ensure_column(db, "garden_messages", "response", "TEXT NOT NULL DEFAULT ''")
     _ensure_column(db, "cola_events", "response", "TEXT NOT NULL DEFAULT ''")
     _ensure_column(db, "cola_events", "rarity", "TEXT NOT NULL DEFAULT 'normal'")
+    seed_default_route_cards(db)
     db.commit()
+
+
+def seed_default_route_cards(db):
+    existing = db.execute("SELECT COUNT(*) AS c FROM itinerary_route_cards").fetchone()["c"]
+    if existing:
+        return
+    timestamp = now_iso()
+    for card in TRAVEL_ROUTE_CARDS:
+        db.execute(
+            """
+            INSERT INTO itinerary_route_cards (
+                date_range, title, location, emoji, vibe, tiny_note, prompt,
+                sort_order, is_active, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+            """,
+            (
+                card["date_range"],
+                card["title"],
+                card["location"],
+                card["emoji"],
+                card["vibe"],
+                card["tiny_note"],
+                card["prompt"],
+                card["sort_order"],
+                timestamp,
+                timestamp,
+            ),
+        )
 
 
 def now_iso():
@@ -396,6 +499,16 @@ def get_vivi_credentials():
     )
 
 
+def get_owner_credentials():
+    username = os.environ.get("OWNER_USERNAME", OWNER_FALLBACK_USERNAME)
+    password = os.environ.get("OWNER_PASSWORD")
+    if password:
+        return username, password, False
+    if is_production_like():
+        return username, None, False
+    return username, OWNER_FALLBACK_PASSWORD, True
+
+
 def safe_next_url(value):
     if value and value.startswith("/") and not value.startswith("//"):
         return value
@@ -407,6 +520,17 @@ def require_vivi_login():
     if request.endpoint in PROTECTED_ENDPOINTS and not session.get("vivi_logged_in"):
         return redirect(url_for("login", next=request.full_path.rstrip("?")))
     return None
+
+
+def require_owner(view):
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        if not session.get("owner_logged_in"):
+            flash("请先进入 Guan 的私密控制台。", "error")
+            return redirect(url_for("owner_login"))
+        return view(*args, **kwargs)
+
+    return wrapped
 
 
 def require_admin(view):
@@ -422,6 +546,138 @@ def require_admin(view):
 
 def rows_as_dicts(rows):
     return [dict(row) for row in rows]
+
+
+def encode_tags(tags):
+    safe_tags = [tag for tag in tags if tag in TRAVEL_TAGS]
+    return json.dumps(safe_tags, ensure_ascii=False)
+
+
+def decode_tags(value):
+    try:
+        tags = json.loads(value or "[]")
+    except json.JSONDecodeError:
+        tags = []
+    return [tag for tag in tags if tag in TRAVEL_TAGS]
+
+
+def travel_entry_to_dict(row):
+    data = dict(row)
+    data["tag_list"] = decode_tags(data.get("tags"))
+    return data
+
+
+def validate_travel_lengths(content, highlight, difficulty, remember_text):
+    return (
+        validate_length(content, 800)
+        and validate_length(highlight, 200)
+        and validate_length(difficulty, 200)
+        and validate_length(remember_text, 200)
+    )
+
+
+def generate_travel_cola_reply(mood_key, tags):
+    mood = TRAVEL_MOODS.get(mood_key, {})
+    tag_hint = f"「{tags[0]}」" if tags else "这段路"
+    seed = get_daily_seed() + random.randint(0, 999)
+    base = random_choice_by_seed(COLA_TRAVEL_COMMENTS, seed, 2)
+    if mood:
+        return f"{base} 可乐补充：Vivi 今天的「{mood['label']}」和{tag_hint}都被远程守护啦。"
+    return base
+
+
+def generate_travel_postcard(location=""):
+    seed = get_daily_seed() + random.randint(0, 999)
+    content = random_choice_by_seed(TRAVEL_POSTCARDS, seed, 1)
+    vibe = random_choice_by_seed(TROPICAL_COPY_SNIPPETS, seed, 2)
+    cola = random_choice_by_seed(COLA_TRAVEL_COMMENTS, seed, 3)
+    closing = random_choice_by_seed(
+        ["寄给今天的 Vivi，也寄给远方的可乐。", "这张明信片会把海风保存久一点。", "愿 Vivi 安全、自由、被温柔保护。"],
+        seed,
+        4,
+    )
+    title = "今日旅行明信片"
+    if "：" in content:
+        title, content = content.split("：", 1)
+    return {
+        "title": title,
+        "location": location or "海岛与丛林之间",
+        "content": f"{vibe}{content}",
+        "cola_comment": f"{cola} {closing}",
+    }
+
+
+def get_active_surprises(target_page):
+    today_key = date.today().isoformat()
+    return get_db().execute(
+        """
+        SELECT * FROM surprise_messages
+        WHERE is_active = 1
+          AND target_page = ?
+          AND (unlock_date = '' OR unlock_date <= ?)
+        ORDER BY unlock_date ASC, id DESC
+        """,
+        (target_page, today_key),
+    ).fetchall()
+
+
+def get_owner_stats(db=None):
+    db = db or get_db()
+    stats = get_stats(db)
+    travel_total = db.execute("SELECT COUNT(*) AS c FROM travel_entries").fetchone()["c"]
+    latest_location_row = db.execute(
+        "SELECT location FROM travel_entries ORDER BY entry_date DESC, created_at DESC LIMIT 1"
+    ).fetchone()
+    fortune_total = db.execute("SELECT COUNT(*) AS c FROM fortune_draws").fetchone()["c"]
+    rare_cola = db.execute(
+        "SELECT COUNT(*) AS c FROM cola_events WHERE rarity IN ('rare', 'super_rare')"
+    ).fetchone()["c"]
+    postcards = db.execute("SELECT COUNT(*) AS c FROM travel_postcards").fetchone()["c"]
+    tag_counts = {}
+    for row in db.execute("SELECT tags FROM travel_entries").fetchall():
+        for tag in decode_tags(row["tags"]):
+            tag_counts[tag] = tag_counts.get(tag, 0) + 1
+    most_common_travel_tag = "还没有"
+    if tag_counts:
+        most_common_travel_tag = sorted(tag_counts.items(), key=lambda item: (-item[1], item[0]))[0][0]
+    stats.update(
+        {
+            "total_fortunes": fortune_total,
+            "total_travel_entries": travel_total,
+            "latest_travel_location": latest_location_row["location"] if latest_location_row else "还没有",
+            "most_common_travel_tag": most_common_travel_tag,
+            "rare_cola_count": rare_cola,
+            "saved_postcards": postcards,
+        }
+    )
+    return stats
+
+
+def build_export_payload(include_private=False):
+    db = get_db()
+    payload = {
+        "exported_at": now_iso(),
+        "stats": get_owner_stats(db),
+        "checkins": rows_as_dicts(db.execute("SELECT * FROM checkins ORDER BY created_at DESC").fetchall()),
+        "garden_messages": rows_as_dicts(db.execute("SELECT * FROM garden_messages ORDER BY created_at DESC").fetchall()),
+        "fortune_draws": rows_as_dicts(db.execute("SELECT * FROM fortune_draws ORDER BY created_at DESC").fetchall()),
+        "cola_events": rows_as_dicts(db.execute("SELECT * FROM cola_events ORDER BY created_at DESC").fetchall()),
+        "travel_entries": rows_as_dicts(db.execute("SELECT * FROM travel_entries ORDER BY entry_date DESC, created_at DESC").fetchall()),
+        "travel_postcards": rows_as_dicts(db.execute("SELECT * FROM travel_postcards ORDER BY created_at DESC").fetchall()),
+    }
+    if include_private:
+        payload["route_cards"] = rows_as_dicts(db.execute("SELECT * FROM itinerary_route_cards ORDER BY sort_order, id").fetchall())
+        payload["owner_private_notes"] = rows_as_dicts(db.execute("SELECT * FROM owner_private_notes ORDER BY created_at DESC").fetchall())
+        payload["surprise_messages"] = rows_as_dicts(db.execute("SELECT * FROM surprise_messages ORDER BY created_at DESC").fetchall())
+    return payload
+
+
+def json_download(payload, filename):
+    return Response(
+        json.dumps(payload, ensure_ascii=False, indent=2),
+        mimetype="application/json; charset=utf-8",
+        headers={"Content-Disposition": f"attachment; filename={filename}"},
+    )
 
 
 def get_cola_counts(db=None):
@@ -490,6 +746,7 @@ def inject_globals():
         {"endpoint": "fortune", "label": "抽签", "icon": "✦"},
         {"endpoint": "cola", "label": "可乐", "icon": "🐾"},
         {"endpoint": "garden", "label": "花园", "icon": "✿"},
+        {"endpoint": "travel", "label": "旅行", "icon": "✈"},
         {"endpoint": "box", "label": "小盒子", "icon": "▣"},
     ]
     return {
@@ -588,6 +845,12 @@ def index():
             "title": "心情花园",
             "text": "写下碎碎念和小纸条",
             "icon": "🌷",
+        },
+        {
+            "endpoint": "travel",
+            "title": "旅行手帐",
+            "text": "把海风、丛林和小小勇敢都装起来",
+            "icon": "🧳",
         },
         {
             "endpoint": "box",
@@ -799,6 +1062,137 @@ def garden():
     )
 
 
+@app.route("/travel", methods=["GET", "POST"])
+def travel():
+    db = get_db()
+    if request.method == "POST":
+        action = request.form.get("action", "entry")
+        if action == "postcard":
+            postcard = generate_travel_postcard(sanitize_text(request.form.get("postcard_location", "")))
+            db.execute(
+                "INSERT INTO travel_postcards (title, location, content, cola_comment, created_at) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (
+                    postcard["title"],
+                    postcard["location"],
+                    postcard["content"],
+                    postcard["cola_comment"],
+                    now_iso(),
+                ),
+            )
+            db.commit()
+            flash("今日旅行明信片已经生成。", "success")
+            return redirect(url_for("travel", postcard="1"))
+
+        entry_date = sanitize_text(request.form.get("entry_date", "")) or date.today().isoformat()
+        location = sanitize_text(request.form.get("location", ""))
+        mood_key = request.form.get("mood", "")
+        weather = sanitize_text(request.form.get("weather", ""))
+        content = sanitize_text(request.form.get("content", ""))
+        highlight = sanitize_text(request.form.get("highlight", ""))
+        difficulty = sanitize_text(request.form.get("difficulty", ""))
+        remember_text = sanitize_text(request.form.get("remember_text", ""))
+        tags = request.form.getlist("tags")
+        try:
+            energy = int(request.form.get("energy", "3"))
+        except ValueError:
+            energy = 3
+        energy = max(1, min(5, energy))
+
+        if mood_key not in TRAVEL_MOODS:
+            flash("先选择一个旅行心情吧。", "error")
+            return redirect(url_for("travel"))
+        if not location:
+            flash("写一个今天的大概地点吧，不需要太具体。", "error")
+            return redirect(url_for("travel"))
+        if not content:
+            flash("旅行手帐正文不能为空。", "error")
+            return redirect(url_for("travel"))
+        if not validate_travel_lengths(content, highlight, difficulty, remember_text):
+            flash("文字有一点太长啦，帮 Vivi 轻轻缩短一点。", "error")
+            return redirect(url_for("travel"))
+
+        safe_tags = [tag for tag in tags if tag in TRAVEL_TAGS]
+        mood = TRAVEL_MOODS[mood_key]
+        cola_reply = generate_travel_cola_reply(mood_key, safe_tags)
+        timestamp = now_iso()
+        db.execute(
+            """
+            INSERT INTO travel_entries (
+                entry_date, location, mood, mood_label, weather, energy, tags,
+                content, highlight, difficulty, remember_text, cola_reply,
+                created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                entry_date,
+                location,
+                mood_key,
+                mood["label"],
+                weather,
+                energy,
+                encode_tags(safe_tags),
+                content,
+                highlight,
+                difficulty,
+                remember_text,
+                cola_reply,
+                timestamp,
+                timestamp,
+            ),
+        )
+        db.commit()
+        flash("旅行手帐已经收好，可乐远程盖了一个爪爪章。", "success")
+        return redirect(url_for("travel", saved="1"))
+
+    route_cards = db.execute(
+        "SELECT * FROM itinerary_route_cards WHERE is_active = 1 ORDER BY sort_order, id"
+    ).fetchall()
+    entries = [
+        travel_entry_to_dict(row)
+        for row in db.execute(
+            "SELECT * FROM travel_entries ORDER BY entry_date DESC, created_at DESC LIMIT 18"
+        ).fetchall()
+    ]
+    bottle_entry = None
+    bottle_postcard = None
+    if request.args.get("bottle") == "1":
+        row = db.execute("SELECT * FROM travel_entries ORDER BY RANDOM() LIMIT 1").fetchone()
+        if row:
+            bottle_entry = travel_entry_to_dict(row)
+        else:
+            bottle_postcard = {
+                "title": "一张还没寄出的旅行明信片",
+                "content": random.choice(TRAVEL_POSTCARDS),
+                "cola_comment": random.choice(COLA_TRAVEL_COMMENTS),
+            }
+    latest_postcard = None
+    if request.args.get("postcard") == "1":
+        latest_postcard = db.execute(
+            "SELECT * FROM travel_postcards ORDER BY created_at DESC LIMIT 1"
+        ).fetchone()
+
+    profile = get_daily_profile()
+    seed = profile["seed"]
+    return render_template(
+        "travel.html",
+        entries=entries,
+        route_cards=route_cards,
+        travel_tags=TRAVEL_TAGS,
+        travel_moods=TRAVEL_MOODS,
+        daily_prompt=random_choice_by_seed(TRAVEL_PROMPTS, seed, 1),
+        prompt_pool=TRAVEL_PROMPTS,
+        safety_reminder=random_choice_by_seed(TRAVEL_SAFETY_REMINDERS, seed, 2),
+        route_message=random_choice_by_seed(ROUTE_GENTLE_MESSAGES, seed, 3),
+        brave_praise=random_choice_by_seed(TRAVEL_BRAVE_PRAISE, seed, 4),
+        postcard_seed=random_choice_by_seed(TRAVEL_POSTCARDS, seed, 5),
+        bottle_entry=bottle_entry,
+        bottle_postcard=bottle_postcard,
+        latest_postcard=latest_postcard,
+        surprises=get_active_surprises("travel"),
+    )
+
+
 @app.route("/box")
 def box():
     db = get_db()
@@ -838,6 +1232,7 @@ def box():
         good_luck_stickers=GOOD_LUCK_STICKERS,
         heart_messages=BOX_HEART_MESSAGES,
         recent_box_events=recent_box_events,
+        surprises=get_active_surprises("box"),
     )
 
 
@@ -966,6 +1361,281 @@ def admin_export():
             "Content-Disposition": "attachment; filename=forvivi-export.json",
         },
     )
+
+
+@app.route("/owner/login", methods=["GET", "POST"])
+def owner_login():
+    username, password, fallback_enabled = get_owner_credentials()
+    if request.method == "POST":
+        if not password:
+            flash("生产环境缺少 OWNER_PASSWORD，Guan 控制台登录已关闭。", "error")
+            return redirect(url_for("owner_login"))
+        submitted_username = request.form.get("username", "")
+        submitted_password = request.form.get("password", "")
+        if hmac.compare_digest(submitted_username, username) and hmac.compare_digest(
+            submitted_password, password
+        ):
+            session["owner_logged_in"] = True
+            flash("Guan 的私密控制台已打开。", "success")
+            return redirect(url_for("owner_dashboard"))
+        flash("控制台暗号不对，再试一次。", "error")
+    return render_template("owner_login.html", fallback_enabled=fallback_enabled)
+
+
+@app.route("/owner/logout", methods=["GET", "POST"])
+@require_owner
+def owner_logout():
+    session.pop("owner_logged_in", None)
+    flash("Guan 控制台已退出。", "success")
+    return redirect(url_for("owner_login"))
+
+
+@app.route("/owner/dashboard")
+@require_owner
+def owner_dashboard():
+    db = get_db()
+    filters = {
+        "date": sanitize_text(request.args.get("date", "")),
+        "location": sanitize_text(request.args.get("location", "")),
+        "tag": sanitize_text(request.args.get("tag", "")),
+        "mood": sanitize_text(request.args.get("mood", "")),
+    }
+    clauses = []
+    params = []
+    if filters["date"]:
+        clauses.append("entry_date = ?")
+        params.append(filters["date"])
+    if filters["location"]:
+        clauses.append("location LIKE ?")
+        params.append(f"%{filters['location']}%")
+    if filters["tag"] in TRAVEL_TAGS:
+        clauses.append("tags LIKE ?")
+        params.append(f"%{filters['tag']}%")
+    if filters["mood"] in TRAVEL_MOODS:
+        clauses.append("mood = ?")
+        params.append(filters["mood"])
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    travel_rows = db.execute(
+        f"SELECT * FROM travel_entries {where} ORDER BY entry_date DESC, created_at DESC LIMIT 120",
+        params,
+    ).fetchall()
+
+    return render_template(
+        "owner_dashboard.html",
+        stats=get_owner_stats(db),
+        filters=filters,
+        travel_entries=[travel_entry_to_dict(row) for row in travel_rows],
+        travel_tags=TRAVEL_TAGS,
+        travel_moods=TRAVEL_MOODS,
+        recent_checkins=db.execute("SELECT * FROM checkins ORDER BY created_at DESC LIMIT 8").fetchall(),
+        recent_messages=db.execute("SELECT * FROM garden_messages ORDER BY created_at DESC LIMIT 8").fetchall(),
+        recent_fortunes=db.execute("SELECT * FROM fortune_draws ORDER BY created_at DESC LIMIT 8").fetchall(),
+        recent_cola=db.execute("SELECT * FROM cola_events ORDER BY created_at DESC LIMIT 8").fetchall(),
+        recent_travel=[travel_entry_to_dict(row) for row in db.execute("SELECT * FROM travel_entries ORDER BY created_at DESC LIMIT 8").fetchall()],
+        route_cards=db.execute("SELECT * FROM itinerary_route_cards ORDER BY sort_order, id").fetchall(),
+        private_notes=db.execute("SELECT * FROM owner_private_notes ORDER BY created_at DESC LIMIT 20").fetchall(),
+        surprises=db.execute("SELECT * FROM surprise_messages ORDER BY created_at DESC LIMIT 30").fetchall(),
+    )
+
+
+@app.route("/owner/delete/travel/<int:item_id>", methods=["POST"])
+@require_owner
+def owner_delete_travel(item_id):
+    get_db().execute("DELETE FROM travel_entries WHERE id = ?", (item_id,))
+    get_db().commit()
+    flash("旅行手帐条目已删除。", "success")
+    return redirect(url_for("owner_dashboard"))
+
+
+@app.route("/owner/route/add", methods=["POST"])
+@require_owner
+def owner_add_route():
+    db = get_db()
+    timestamp = now_iso()
+    db.execute(
+        """
+        INSERT INTO itinerary_route_cards (
+            date_range, title, location, emoji, vibe, tiny_note, prompt,
+            private_note, surprise_idea, sort_order, is_active, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            sanitize_text(request.form.get("date_range", "")),
+            sanitize_text(request.form.get("title", "")) or "新的路线卡片",
+            sanitize_text(request.form.get("location", "")),
+            sanitize_text(request.form.get("emoji", "")) or "📍",
+            sanitize_text(request.form.get("vibe", "")),
+            sanitize_text(request.form.get("tiny_note", "")),
+            sanitize_text(request.form.get("prompt", "")),
+            sanitize_text(request.form.get("private_note", "")),
+            sanitize_text(request.form.get("surprise_idea", "")),
+            int(request.form.get("sort_order", "100") or 100),
+            1 if request.form.get("is_active") else 0,
+            timestamp,
+            timestamp,
+        ),
+    )
+    db.commit()
+    flash("路线卡片已新增。", "success")
+    return redirect(url_for("owner_dashboard"))
+
+
+@app.route("/owner/route/update/<int:item_id>", methods=["POST"])
+@require_owner
+def owner_update_route(item_id):
+    db = get_db()
+    db.execute(
+        """
+        UPDATE itinerary_route_cards
+        SET date_range = ?, title = ?, location = ?, emoji = ?, vibe = ?,
+            tiny_note = ?, prompt = ?, private_note = ?, surprise_idea = ?,
+            sort_order = ?, is_active = ?, updated_at = ?
+        WHERE id = ?
+        """,
+        (
+            sanitize_text(request.form.get("date_range", "")),
+            sanitize_text(request.form.get("title", "")) or "路线卡片",
+            sanitize_text(request.form.get("location", "")),
+            sanitize_text(request.form.get("emoji", "")) or "📍",
+            sanitize_text(request.form.get("vibe", "")),
+            sanitize_text(request.form.get("tiny_note", "")),
+            sanitize_text(request.form.get("prompt", "")),
+            sanitize_text(request.form.get("private_note", "")),
+            sanitize_text(request.form.get("surprise_idea", "")),
+            int(request.form.get("sort_order", "100") or 100),
+            1 if request.form.get("is_active") else 0,
+            now_iso(),
+            item_id,
+        ),
+    )
+    db.commit()
+    flash("路线卡片已更新。", "success")
+    return redirect(url_for("owner_dashboard"))
+
+
+@app.route("/owner/route/delete/<int:item_id>", methods=["POST"])
+@require_owner
+def owner_delete_route(item_id):
+    get_db().execute("DELETE FROM itinerary_route_cards WHERE id = ?", (item_id,))
+    get_db().commit()
+    flash("路线卡片已删除。", "success")
+    return redirect(url_for("owner_dashboard"))
+
+
+@app.route("/owner/private-note/add", methods=["POST"])
+@require_owner
+def owner_add_private_note():
+    get_db().execute(
+        "INSERT INTO owner_private_notes (title, content, created_at) VALUES (?, ?, ?)",
+        (
+            sanitize_text(request.form.get("title", "")) or "Guan 的私密备忘",
+            sanitize_text(request.form.get("content", "")),
+            now_iso(),
+        ),
+    )
+    get_db().commit()
+    flash("私密备忘已保存，只在 Guan 控制台可见。", "success")
+    return redirect(url_for("owner_dashboard"))
+
+
+@app.route("/owner/private-note/delete/<int:item_id>", methods=["POST"])
+@require_owner
+def owner_delete_private_note(item_id):
+    get_db().execute("DELETE FROM owner_private_notes WHERE id = ?", (item_id,))
+    get_db().commit()
+    flash("私密备忘已删除。", "success")
+    return redirect(url_for("owner_dashboard"))
+
+
+@app.route("/owner/surprise/add", methods=["POST"])
+@require_owner
+def owner_add_surprise():
+    timestamp = now_iso()
+    get_db().execute(
+        """
+        INSERT INTO surprise_messages (
+            title, content, unlock_date, target_page, is_active, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            sanitize_text(request.form.get("title", "")) or "一个小惊喜",
+            sanitize_text(request.form.get("content", "")),
+            sanitize_text(request.form.get("unlock_date", "")),
+            sanitize_text(request.form.get("target_page", "travel")) or "travel",
+            1 if request.form.get("is_active") else 0,
+            timestamp,
+            timestamp,
+        ),
+    )
+    get_db().commit()
+    flash("隐藏惊喜已保存。", "success")
+    return redirect(url_for("owner_dashboard"))
+
+
+@app.route("/owner/surprise/update/<int:item_id>", methods=["POST"])
+@require_owner
+def owner_update_surprise(item_id):
+    get_db().execute(
+        """
+        UPDATE surprise_messages
+        SET title = ?, content = ?, unlock_date = ?, target_page = ?,
+            is_active = ?, updated_at = ?
+        WHERE id = ?
+        """,
+        (
+            sanitize_text(request.form.get("title", "")) or "一个小惊喜",
+            sanitize_text(request.form.get("content", "")),
+            sanitize_text(request.form.get("unlock_date", "")),
+            sanitize_text(request.form.get("target_page", "travel")) or "travel",
+            1 if request.form.get("is_active") else 0,
+            now_iso(),
+            item_id,
+        ),
+    )
+    get_db().commit()
+    flash("隐藏惊喜已更新。", "success")
+    return redirect(url_for("owner_dashboard"))
+
+
+@app.route("/owner/surprise/delete/<int:item_id>", methods=["POST"])
+@require_owner
+def owner_delete_surprise(item_id):
+    get_db().execute("DELETE FROM surprise_messages WHERE id = ?", (item_id,))
+    get_db().commit()
+    flash("隐藏惊喜已删除。", "success")
+    return redirect(url_for("owner_dashboard"))
+
+
+@app.route("/owner/export/all")
+@require_owner
+def owner_export_all():
+    return json_download(build_export_payload(include_private=True), "forvivi-owner-export.json")
+
+
+@app.route("/owner/export/travel")
+@require_owner
+def owner_export_travel():
+    db = get_db()
+    payload = {
+        "exported_at": now_iso(),
+        "travel_entries": rows_as_dicts(db.execute("SELECT * FROM travel_entries ORDER BY entry_date DESC, created_at DESC").fetchall()),
+        "travel_postcards": rows_as_dicts(db.execute("SELECT * FROM travel_postcards ORDER BY created_at DESC").fetchall()),
+        "route_cards": rows_as_dicts(db.execute("SELECT * FROM itinerary_route_cards ORDER BY sort_order, id").fetchall()),
+    }
+    return json_download(payload, "forvivi-travel-export.json")
+
+
+@app.route("/owner/export/messages")
+@require_owner
+def owner_export_messages():
+    db = get_db()
+    payload = {
+        "exported_at": now_iso(),
+        "checkins": rows_as_dicts(db.execute("SELECT * FROM checkins ORDER BY created_at DESC").fetchall()),
+        "garden_messages": rows_as_dicts(db.execute("SELECT * FROM garden_messages ORDER BY created_at DESC").fetchall()),
+        "travel_entries": rows_as_dicts(db.execute("SELECT * FROM travel_entries ORDER BY entry_date DESC, created_at DESC").fetchall()),
+    }
+    return json_download(payload, "forvivi-messages-export.json")
 
 
 with app.app_context():

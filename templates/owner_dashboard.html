@@ -1,0 +1,222 @@
+{% extends "base.html" %}
+{% block title %}Owner Dashboard · For Vivi{% endblock %}
+
+{% block content %}
+<section class="owner-shell">
+  <header class="owner-header">
+    <div>
+      <p class="eyebrow">Private Control Room</p>
+      <h1>Guan 的控制台</h1>
+      <p>只在这里管理旅行手帐、路线卡、私密备忘和隐藏惊喜。</p>
+    </div>
+    <form method="post" action="{{ url_for('owner_logout') }}">
+      <button class="secondary-button" type="submit">退出</button>
+    </form>
+  </header>
+
+  <section class="owner-export-row">
+    <a class="secondary-button" href="{{ url_for('owner_export_all') }}">导出全部 JSON</a>
+    <a class="secondary-button" href="{{ url_for('owner_export_travel') }}">导出旅行 JSON</a>
+    <a class="secondary-button" href="{{ url_for('owner_export_messages') }}">导出消息 JSON</a>
+  </section>
+
+  <section class="owner-stats-grid">
+    <article class="memory-item"><strong>{{ stats.total_checkins }}</strong><span>打卡</span></article>
+    <article class="memory-item"><strong>{{ stats.total_messages }}</strong><span>花园</span></article>
+    <article class="memory-item"><strong>{{ stats.total_fortunes }}</strong><span>抽签</span></article>
+    <article class="memory-item"><strong>{{ stats.total_cola }}</strong><span>可乐互动</span></article>
+    <article class="memory-item"><strong>{{ stats.total_travel_entries }}</strong><span>旅行手帐</span></article>
+    <article class="memory-item"><strong>{{ stats.streak }}</strong><span>连续打卡</span></article>
+    <article class="memory-item"><strong>{{ stats.average_energy or "—" }}</strong><span>平均能量</span></article>
+    <article class="memory-item"><strong>{{ stats.rare_cola_count }}</strong><span>稀有可乐</span></article>
+    <article class="memory-item"><strong>{{ stats.saved_postcards }}</strong><span>明信片</span></article>
+  </section>
+
+  <section class="glass-card owner-summary">
+    <p>最新旅行地点：{{ stats.latest_travel_location }}</p>
+    <p>最常见心情：{{ stats.most_common_mood }}</p>
+    <p>最常用旅行标签：{{ stats.most_common_travel_tag }}</p>
+  </section>
+
+  <section class="owner-panel">
+    <div class="section-heading">
+      <p class="eyebrow">Travel Entries</p>
+      <h2>旅行手帐管理</h2>
+    </div>
+    <form class="glass-card owner-filter-form" method="get">
+      <input type="date" name="date" value="{{ filters.date }}">
+      <input name="location" value="{{ filters.location }}" placeholder="地点筛选">
+      <select name="tag">
+        <option value="">全部标签</option>
+        {% for tag in travel_tags %}
+          <option value="{{ tag }}" {% if filters.tag == tag %}selected{% endif %}>{{ tag }}</option>
+        {% endfor %}
+      </select>
+      <select name="mood">
+        <option value="">全部心情</option>
+        {% for key, mood in travel_moods.items() %}
+          <option value="{{ key }}" {% if filters.mood == key %}selected{% endif %}>{{ mood.label }}</option>
+        {% endfor %}
+      </select>
+      <button class="secondary-button" type="submit">筛选</button>
+    </form>
+    <div class="owner-list">
+      {% for entry in travel_entries %}
+        <article class="owner-row glass-card">
+          <div>
+            <strong>{{ entry.entry_date }} · {{ entry.location }} · {{ entry.mood_label }}</strong>
+            <small>{{ entry.tag_list|join(" / ") }}</small>
+            <p>{{ entry.content }}</p>
+          </div>
+          <form method="post" action="{{ url_for('owner_delete_travel', item_id=entry.id) }}">
+            <button class="delete-button" type="submit">删除</button>
+          </form>
+        </article>
+      {% else %}
+        <div class="empty-state">暂无旅行手帐。</div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="owner-panel">
+    <div class="section-heading">
+      <p class="eyebrow">Activity</p>
+      <h2>最近活动</h2>
+    </div>
+    <div class="owner-activity-grid">
+      <div class="glass-card owner-activity-card">
+        <h3>打卡</h3>
+        {% for item in recent_checkins %}
+          <p>{{ item["created_at"]|friendly_datetime }} · {{ item["mood_label"] }}</p>
+        {% else %}<p>暂无</p>{% endfor %}
+      </div>
+      <div class="glass-card owner-activity-card">
+        <h3>花园</h3>
+        {% for item in recent_messages %}
+          <p>{{ item["created_at"]|friendly_datetime }} · {{ item["content"] }}</p>
+        {% else %}<p>暂无</p>{% endfor %}
+      </div>
+      <div class="glass-card owner-activity-card">
+        <h3>抽签</h3>
+        {% for item in recent_fortunes %}
+          <p>{{ item["created_at"]|friendly_datetime }} · {{ item["title"] }}</p>
+        {% else %}<p>暂无</p>{% endfor %}
+      </div>
+      <div class="glass-card owner-activity-card">
+        <h3>可乐</h3>
+        {% for item in recent_cola %}
+          <p>{{ item["created_at"]|friendly_datetime }} · {{ item["action"] }} · {{ item["rarity"] }}</p>
+        {% else %}<p>暂无</p>{% endfor %}
+      </div>
+      <div class="glass-card owner-activity-card">
+        <h3>旅行</h3>
+        {% for item in recent_travel %}
+          <p>{{ item.entry_date }} · {{ item.location }} · {{ item.mood_label }}</p>
+        {% else %}<p>暂无</p>{% endfor %}
+      </div>
+    </div>
+  </section>
+
+  <section class="owner-panel">
+    <div class="section-heading">
+      <p class="eyebrow">Route Cards</p>
+      <h2>高层级路线卡</h2>
+    </div>
+    <form class="glass-card owner-route-form" method="post" action="{{ url_for('owner_add_route') }}">
+      <input name="date_range" placeholder="日期范围">
+      <input name="title" placeholder="标题">
+      <input name="location" placeholder="地点">
+      <input name="emoji" placeholder="emoji" value="📍">
+      <input name="vibe" placeholder="公开 vibe">
+      <input name="tiny_note" placeholder="公开小备注">
+      <input name="prompt" placeholder="公开 prompt">
+      <textarea name="private_note" placeholder="Guan 私密备注，不会公开"></textarea>
+      <textarea name="surprise_idea" placeholder="惊喜想法，不会公开"></textarea>
+      <input name="sort_order" type="number" value="100">
+      <label class="owner-check"><input type="checkbox" name="is_active" checked> 公开显示</label>
+      <button class="primary-button" type="submit">新增路线卡</button>
+    </form>
+    <div class="owner-route-list">
+      {% for route in route_cards %}
+        <form class="glass-card owner-route-form" method="post" action="{{ url_for('owner_update_route', item_id=route['id']) }}">
+          <input name="date_range" value="{{ route['date_range'] }}">
+          <input name="title" value="{{ route['title'] }}">
+          <input name="location" value="{{ route['location'] }}">
+          <input name="emoji" value="{{ route['emoji'] }}">
+          <input name="vibe" value="{{ route['vibe'] }}">
+          <input name="tiny_note" value="{{ route['tiny_note'] }}">
+          <input name="prompt" value="{{ route['prompt'] }}">
+          <textarea name="private_note">{{ route["private_note"] }}</textarea>
+          <textarea name="surprise_idea">{{ route["surprise_idea"] }}</textarea>
+          <input name="sort_order" type="number" value="{{ route['sort_order'] }}">
+          <label class="owner-check"><input type="checkbox" name="is_active" {% if route['is_active'] %}checked{% endif %}> 公开显示</label>
+          <button class="secondary-button" type="submit">保存</button>
+        </form>
+        <form method="post" action="{{ url_for('owner_delete_route', item_id=route['id']) }}">
+          <button class="delete-button" type="submit">删除这张路线卡</button>
+        </form>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="owner-two-panel">
+    <div class="owner-panel">
+      <div class="section-heading">
+        <p class="eyebrow">Private Notes</p>
+        <h2>Guan 私密备忘</h2>
+      </div>
+      <form class="glass-card form-card" method="post" action="{{ url_for('owner_add_private_note') }}">
+        <input name="title" placeholder="标题">
+        <textarea name="content" placeholder="只给 Guan 看的内容"></textarea>
+        <button class="primary-button" type="submit">保存备忘</button>
+      </form>
+      <div class="owner-list">
+        {% for note in private_notes %}
+          <article class="owner-row glass-card">
+            <div><strong>{{ note["title"] }}</strong><p>{{ note["content"] }}</p></div>
+            <form method="post" action="{{ url_for('owner_delete_private_note', item_id=note['id']) }}">
+              <button class="delete-button" type="submit">删除</button>
+            </form>
+          </article>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="owner-panel">
+      <div class="section-heading">
+        <p class="eyebrow">Surprises</p>
+        <h2>隐藏惊喜</h2>
+      </div>
+      <form class="glass-card form-card" method="post" action="{{ url_for('owner_add_surprise') }}">
+        <input name="title" placeholder="惊喜标题">
+        <textarea name="content" placeholder="惊喜内容"></textarea>
+        <input type="date" name="unlock_date">
+        <select name="target_page">
+          <option value="travel">/travel</option>
+          <option value="box">/box</option>
+        </select>
+        <label class="owner-check"><input type="checkbox" name="is_active" checked> 启用</label>
+        <button class="primary-button" type="submit">创建惊喜</button>
+      </form>
+      <div class="owner-list">
+        {% for surprise in surprises %}
+          <form class="glass-card owner-route-form" method="post" action="{{ url_for('owner_update_surprise', item_id=surprise['id']) }}">
+            <input name="title" value="{{ surprise['title'] }}">
+            <textarea name="content">{{ surprise["content"] }}</textarea>
+            <input type="date" name="unlock_date" value="{{ surprise['unlock_date'] }}">
+            <select name="target_page">
+              <option value="travel" {% if surprise['target_page'] == 'travel' %}selected{% endif %}>/travel</option>
+              <option value="box" {% if surprise['target_page'] == 'box' %}selected{% endif %}>/box</option>
+            </select>
+            <label class="owner-check"><input type="checkbox" name="is_active" {% if surprise['is_active'] %}checked{% endif %}> 启用</label>
+            <button class="secondary-button" type="submit">保存惊喜</button>
+          </form>
+          <form method="post" action="{{ url_for('owner_delete_surprise', item_id=surprise['id']) }}">
+            <button class="delete-button" type="submit">删除惊喜</button>
+          </form>
+        {% endfor %}
+      </div>
+    </div>
+  </section>
+</section>
+{% endblock %}

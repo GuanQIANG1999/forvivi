@@ -8,6 +8,18 @@
   <p>打开一点夸夸、治愈、奖励、户外小冒险和合理摆烂许可。</p>
 </section>
 
+{% if surprises %}
+  <section class="surprise-stack">
+    {% for surprise in surprises %}
+      <article class="glass-card surprise-card">
+        <span>Guan 藏的小惊喜</span>
+        <h2>{{ surprise["title"] }}</h2>
+        <p>{{ surprise["content"] }}</p>
+      </article>
+    {% endfor %}
+  </section>
+{% endif %}
+
 <section class="box-grid">
   <article class="glass-card box-card" data-random-card data-pool='{{ praise_sentences|tojson }}'>
     <span>今日夸夸</span>
